@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import { useState } from "react";
 import { Alert, Button, StyleSheet, Text, TextInput } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -25,7 +26,9 @@ export default function HomeScreen() {
       <Button
         title="Rejoindre une partie"
         disabled={pseudoVide}
-        onPress={() => Alert.alert("Rejoindre", pseudo.trim())}
+        onPress={() =>
+          router.push({ pathname: "/join", params: { pseudo: pseudo.trim() } })
+        }
       />
     </SafeAreaView>
   );
