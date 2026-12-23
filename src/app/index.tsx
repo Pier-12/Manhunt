@@ -1,3 +1,4 @@
+import { supabase } from "@/lib/supabase";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Alert, Button, StyleSheet, Text, TextInput } from "react-native";
@@ -6,6 +7,21 @@ import { SafeAreaView } from "react-native-safe-area-context";
 export default function HomeScreen() {
   const [pseudo, setPseudo] = useState("");
   const pseudoVide = pseudo.trim() === "";
+
+  async function creer() {
+    const { data: auth } = await supabase.auth.getSession();
+    if (!auth.session) await supabase.auth.signInAnonymously();
+
+    const { data, error } = await supabase.rpc("create_game", {
+      p_pseudo: pseudo.trim(),
+    });
+    if (error) return Alert.alert("Erreur", error.message);
+
+    router.push({
+      pathname: "/lobby",
+      params: { gameId: data.id, code: data.code },
+    });
+  }
 
   return (
     <SafeAreaView style={styles.container}>
@@ -18,11 +34,7 @@ export default function HomeScreen() {
         onChangeText={setPseudo}
         maxLength={16}
       />
-      <Button
-        title="Créer une partie"
-        disabled={pseudoVide}
-        onPress={() => Alert.alert("Créer", pseudo.trim())}
-      />
+      <Button title="Créer une partie" disabled={pseudoVide} onPress={creer} />
       <Button
         title="Rejoindre une partie"
         disabled={pseudoVide}
