@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Alert, Button, StyleSheet, Text, TextInput } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -16,8 +16,12 @@ export default function JoinScreen() {
       p_code: code,
       p_pseudo: pseudo,
     });
-    if (error) Alert.alert("Erreur", error.message);
-    else Alert.alert("Bienvenue", "Tu as rejoint la partie " + data.code);
+    if (error) return Alert.alert("Erreur", error.message);
+
+    router.replace({
+      pathname: "/lobby",
+      params: { gameId: data.id, code: data.code },
+    });
   }
 
   return (
