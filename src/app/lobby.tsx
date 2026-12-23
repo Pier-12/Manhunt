@@ -1,7 +1,7 @@
 import { supabase } from "@/lib/supabase";
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { StyleSheet, Text } from "react-native";
+import { Button, StyleSheet, Text } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function LobbyScreen() {
@@ -42,6 +42,7 @@ export default function LobbyScreen() {
           {p.pseudo}
         </Text>
       ))}
+      <Button title="Voir la carte" onPress={() => router.push("/game")} />
     </SafeAreaView>
   );
 }
