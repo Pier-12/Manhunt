@@ -42,7 +42,10 @@ export default function LobbyScreen() {
           {p.pseudo}
         </Text>
       ))}
-      <Button title="Voir la carte" onPress={() => router.push("/game")} />
+      <Button
+        title="Voir la carte"
+        onPress={() => router.push({ pathname: "/game", params: { gameId } })}
+      />
     </SafeAreaView>
   );
 }

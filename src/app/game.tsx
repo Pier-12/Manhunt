@@ -1,10 +1,13 @@
+import CatchPanel from "@/components/catch-panel";
 import * as Location from "expo-location";
+import { useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Alert, StyleSheet, Text, View } from "react-native";
 import MapView from "react-native-maps";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function GameScreen() {
+  const { gameId } = useLocalSearchParams<{ gameId: string }>();
   const carte = useRef<MapView>(null);
   const [autorise, setAutorise] = useState(false);
 
@@ -34,6 +37,7 @@ export default function GameScreen() {
       <MapView ref={carte} style={styles.map} showsUserLocation={autorise} />
       <SafeAreaView style={styles.bandeau} edges={["bottom"]}>
         <Text style={styles.texte}>Rôle : -- | Temps : --:--</Text>
+        <CatchPanel gameId={gameId} />
       </SafeAreaView>
     </View>
   );
