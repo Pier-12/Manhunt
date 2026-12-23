@@ -85,14 +85,14 @@ export default function CatchPanel({ gameId }: { gameId: string }) {
   return (
     <View style={styles.panneau}>
       {moi.is_caught && <Text style={styles.texte}>Tu es pris !</Text>}
-      {!moi.is_caught && moi.role === "hidden" && (
+      {!moi.is_caught && moi.role === "runner" && (
         <>
           {code !== "" && <QRCode value={code} size={140} />}
           <Button title="Je suis pris" onPress={confirmer} />
         </>
       )}
       {moi.role === "hunter" && (
-        <Button title="Scanner une souris" onPress={ouvrirCamera} />
+        <Button title="Scanner un runner" onPress={ouvrirCamera} />
       )}
       {!moi.role && <Text style={styles.texte}>Rôle pas encore attribué</Text>}
 
