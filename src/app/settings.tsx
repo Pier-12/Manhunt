@@ -15,7 +15,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 // Ces paramètres sont des choix. Tous les autres sont des nombres.
-const CHOIX = ["zone_mode", "caught_mode", "win_mode"];
+const CHOIX = ["zone_mode", "caught_mode", "victory_mode"];
 
 export default function SettingsScreen() {
   const { gameId } = useLocalSearchParams<{ gameId: string }>();
@@ -101,7 +101,7 @@ export default function SettingsScreen() {
             <Choix
               label="Réduction"
               options={[
-                ["center", "Centre fixe"],
+                ["fixed", "Centre fixe"],
                 ["moving", "Centre mobile"],
               ]}
               {...champ("zone_mode")}
@@ -122,15 +122,15 @@ export default function SettingsScreen() {
             <Nombre
               label="DeathTime (0 = aucun)"
               unite="min"
-              {...champ("death_time_min")}
+              {...champ("deathtime_min")}
             />
           </Section>
 
           <Section titre="Runner attrapé">
             <Choix
               options={[
-                ["out", "Éliminé"],
-                ["hunter", "Rejoint les hunters"],
+                ["eliminated", "Éliminé"],
+                ["join_hunters", "Rejoint les hunters"],
               ]}
               {...champ("caught_mode")}
             />
@@ -142,9 +142,9 @@ export default function SettingsScreen() {
                 ["time", "Survivre"],
                 ["extraction", "Extraction"],
               ]}
-              {...champ("win_mode")}
+              {...champ("victory_mode")}
             />
-            {valeurs.win_mode === "time" ? (
+            {valeurs.victory_mode === "time" ? (
               <Nombre
                 label="Tolérance hors zone à la fin"
                 unite="m"
@@ -155,7 +155,7 @@ export default function SettingsScreen() {
                 <Nombre
                   label="Extraction après"
                   unite="min"
-                  {...champ("extract_after_min")}
+                  {...champ("extraction_after_min")}
                 />
                 <Nombre
                   label="Rayon de l'extraction"

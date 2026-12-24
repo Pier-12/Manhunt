@@ -7,7 +7,7 @@ export async function lireParametres(gameId) {
   return supabase
     .from("games")
     .select(
-      "nb_hunters, duration_min, head_start_min, reveal_min, reveal_blur_pct, death_time_min, zone_radius_m, zone_final_m, zone_mode, out_tolerance_m, caught_mode, win_mode, extract_after_min, extract_radius_m",
+      "nb_hunters, duration_min, head_start_min, reveal_min, reveal_blur_pct, deathtime_min, zone_radius_m, zone_final_m, zone_mode, out_tolerance_m, caught_mode, victory_mode, extraction_after_min, extract_radius_m",
     )
     .eq("id", gameId)
     .single();
