@@ -1,97 +1,54 @@
-import type { Position } from "@/hooks/use-location";
-import { useVibration } from "@/hooks/use-vibration";
-import { distanceMetres, synchroniser } from "@/lib/game";
-import { useEffect, useRef, useState } from "react";
-
-export type Role = "hunter" | "runner";
-export type Cercle = Position & { rayon: number };
-
-// precision : 0 = position exacte (un point), sinon rayon du cercle flou en mètres
-export type Joueur = Position & {
-  id: string;
-  pseudo: string;
-  role: Role;
-  precision: number;
-};
-
-export type Resultat = {
-  id: string;
-  pseudo: string;
-  role: Role;
-  gagne: boolean;
-  attrape: boolean;
-  extrait: boolean;
-};
-
-export type Etat = {
-  status: "waiting" | "playing" | "finished";
-  gagnant: Role | null;
-  role: Role | null;
-  attrape: boolean;
-  extrait: boolean;
-  avanceRestante: number;
-  tempsRestant: number;
-  prochaineRevelation: number | null; // null pendant le DeathTime
-  deathTime: boolean;
-  runnersLibres: number;
-  proximite: number;
-  zone: Cercle | null;
-  extractionDans: number | null; // null en mode temps
-  extraction: Cercle | null; // null tant qu'elle n'est pas apparue
-  joueurs: Joueur[];
-  resultats: Resultat[]; // rempli à la fin
-};
+import { distanceMetres } from "@/lib/game";
+import {
+    abonner,
+    demarrerArrierePlan,
+    echanger,
+    lireSuivi,
+    noterPosition,
+    type Position,
+} from "@/lib/suivi";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { AppState } from "react-native";
 
 // Garde l'état de la partie à jour : un échange avec la base toutes les 4 secondes
 export function useGame(gameId: string, position: Position | null) {
-  const [etat, setEtat] = useState<Etat | null>(null);
-  const [recuLe, setRecuLe] = useState(0);
+  const suivi = useSyncExternalStore(abonner, lireSuivi);
   const [maintenant, setMaintenant] = useState(0);
-  const [erreur, setErreur] = useState("");
-  const dernierePosition = useRef(position);
+  const { etat, recuLe, erreur } =
+    suivi.gameId === gameId ? suivi : { etat: null, recuLe: 0, erreur: "" };
+  const fini = etat?.status === "finished";
 
+  useEffect(() => noterPosition(position), [position]);
+
+  // Écran allumé : un échange régulier, et un tout de suite au retour dans l'app
   useEffect(() => {
-    dernierePosition.current = position;
-  }, [position]);
-
-  // Échange avec la base. En cas de coupure, on réessaie tout seul.
-  useEffect(() => {
-    let actif = true;
-    let attente: ReturnType<typeof setTimeout>;
-
-    async function boucle() {
-      const { data, error } = await synchroniser(
-        gameId,
-        dernierePosition.current,
-      );
-      if (!actif) return;
-      if (data) {
-        setEtat(data);
-        setRecuLe(Date.now());
-        setMaintenant(Date.now());
-      }
-      // Une erreur avec un code vient de la base, sinon c'est le réseau
-      if (!error) setErreur("");
-      else if (error.code) setErreur(error.message);
-      else setErreur("Connexion perdue, nouvel essai…");
-      if (data?.status !== "finished") attente = setTimeout(boucle, 4000);
-    }
-    boucle();
-
+    if (fini) return;
+    echanger(gameId);
+    const minuteur = setInterval(() => echanger(gameId), 4000);
+    const retour = AppState.addEventListener("change", (etatApp) => {
+      if (etatApp === "active") echanger(gameId);
+    });
     return () => {
-      actif = false;
-      clearTimeout(attente);
+      clearInterval(minuteur);
+      retour.remove();
     };
-  }, [gameId]);
+  }, [gameId, fini]);
+
+  // Écran éteint : la suite est assurée par la tâche de suivi.ts
+  const aSuivre =
+    position !== null &&
+    etat?.status === "playing" &&
+    !etat.attrape &&
+    !etat.extrait;
+  useEffect(() => {
+    if (aSuivre) demarrerArrierePlan(gameId);
+  }, [aSuivre, gameId]);
 
   // Fait avancer les compteurs chaque seconde entre deux échanges
   useEffect(() => {
     const horloge = setInterval(() => setMaintenant(Date.now()), 1000);
     return () => clearInterval(horloge);
   }, []);
-
-  // Vibre selon la distance du hunter. S'arrête si la connexion est perdue.
-  useVibration(erreur === "" ? (etat?.proximite ?? 0) : 0);
 
   const ecoule = Math.max(0, (maintenant - recuLe) / 1000);
   const decompte = (secondes: number) => Math.max(0, secondes - ecoule);

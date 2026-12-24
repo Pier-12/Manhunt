@@ -7,7 +7,7 @@ export async function lireParametres(gameId) {
   return supabase
     .from("games")
     .select(
-      "nb_hunters, duration_min, head_start_min, reveal_min, reveal_blur_pct, deathtime_min, zone_radius_m, zone_final_m, zone_mode, out_tolerance_m, caught_mode, victory_mode, extraction_after_min, extract_radius_m",
+      "nb_hunters, duration_min, head_start_min, reveal_min, reveal_blur_pct, deathtime_min, zone_lat, zone_lng, zone_radius_m, zone_final_m, zone_mode, out_tolerance_m, caught_mode, victory_mode, extraction_after_min, extract_radius_m",
     )
     .eq("id", gameId)
     .single();
@@ -29,6 +29,53 @@ export async function lancerPartie(gameId) {
   return error;
 }
 
+// Quitte la salle d'attente. Renvoie l'erreur, ou null si tout va bien.
+export async function quitterSalle(gameId) {
+  const { error } = await supabase.rpc("leave_game", { p_game_id: gameId });
+  return error;
+}
+
+// ---------- Retrouver sa partie ----------
+
+// Vrai une seule fois, juste après l'ouverture de l'app
+let premiereFois = true;
+export function vientDeDemarrer() {
+  const reponse = premiereFois;
+  premiereFois = false;
+  return reponse;
+}
+
+// Cherche ma partie en cours, ou ma salle d'attente de moins de 3 heures.
+// horsLigne vaut true si la base n'a pas répondu : il faut réessayer.
+export async function partieAReprendre() {
+  const { data: auth } = await supabase.auth.getSession();
+  if (!auth.session) return { partie: null, horsLigne: false };
+
+  const { data, error } = await supabase
+    .from("games")
+    .select(
+      "id, code, status, created_at, started_at, duration_min, head_start_min",
+    )
+    .in("status", ["waiting", "playing"])
+    .order("created_at", { ascending: false })
+    .limit(20);
+  if (error) return { partie: null, horsLigne: !error.code };
+
+  const maintenant = Date.now();
+  const enCours = data.find((g) => {
+    if (g.status !== "playing") return false;
+    // 10 minutes de marge, pour voir le résultat si on revient juste après la fin
+    const minutes = g.head_start_min + g.duration_min + 10;
+    return new Date(g.started_at).getTime() + minutes * 60000 > maintenant;
+  });
+  const enAttente = data.find(
+    (g) =>
+      g.status === "waiting" &&
+      new Date(g.created_at).getTime() + 3 * 3600000 > maintenant,
+  );
+  return { partie: enCours ?? enAttente ?? null, horsLigne: false };
+}
+
 // ---------- Pendant la partie ----------
 
 // Envoie ma position et reçoit l'état de la partie. Abandonne après 8 secondes.
@@ -44,21 +91,6 @@ export async function synchroniser(gameId, position) {
     .abortSignal(controleur.signal);
   clearTimeout(limite);
   return { data, error };
-}
-
-// Cherche une partie en cours à reprendre. Renvoie son id, ou null.
-export async function partieAReprendre() {
-  const { data } = await supabase
-    .from("games")
-    .select("id, started_at, duration_min, head_start_min")
-    .eq("status", "playing")
-    .order("started_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (!data) return null;
-  const minutes = data.head_start_min + data.duration_min;
-  const fin = new Date(data.started_at).getTime() + minutes * 60000;
-  return fin > Date.now() ? data.id : null;
 }
 
 // ---------- Petits calculs ----------
