@@ -49,6 +49,12 @@ export default function LobbyScreen() {
           {p.pseudo}
         </Text>
       ))}
+      <Button
+        title="Paramètres"
+        onPress={() =>
+          router.push({ pathname: "/settings", params: { gameId } })
+        }
+      />
       <Button title="Lancer la partie" onPress={lancer} />
       <Button
         title="Voir la carte"
