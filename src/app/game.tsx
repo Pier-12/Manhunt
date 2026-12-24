@@ -3,7 +3,7 @@ import { useGame } from "@/hooks/use-game";
 import { useLocation } from "@/hooks/use-location";
 import { formatTemps } from "@/lib/game";
 import { supabase } from "@/lib/supabase";
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import MapView, { Circle, Marker } from "react-native-maps";
@@ -45,6 +45,11 @@ export default function GameScreen() {
     });
   }, [position]);
 
+  useEffect(() => {
+    if (etat?.status === "finished") {
+      router.replace({ pathname: "/end", params: { gameId } });
+    }
+  }, [etat?.status, gameId]);
   return (
     <View style={styles.container}>
       <MapView
