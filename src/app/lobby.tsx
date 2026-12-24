@@ -79,13 +79,9 @@ export default function LobbyScreen() {
       supabase.removeChannel(channel);
     };
   }, [gameId]);
+
   async function lancer() {
-    const { data } = await supabase
-      .from("games")
-      .select("nb_hunters")
-      .eq("id", gameId)
-      .single();
-    const erreur = await lancerPartie(gameId, data?.nb_hunters);
+    const erreur = await lancerPartie(gameId);
     if (erreur) return Alert.alert("Erreur", erreur.message);
   }
 
@@ -99,7 +95,7 @@ export default function LobbyScreen() {
       ))}
       {hote && (
         <Button
-          title="Réglages"
+          title="Paramètres"
           onPress={() =>
             router.push({ pathname: "/settings", params: { gameId } })
           }

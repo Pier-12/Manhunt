@@ -1,139 +1,283 @@
-import { supabase } from "@/lib/supabase";
-import * as Location from "expo-location";
+import { enregistrerParametres, lireParametres } from "@/lib/game";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
   Alert,
   Button,
+  KeyboardAvoidingView,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-// colonne, libellé, pas, minimum, maximum
-const NOMBRES = [
-  ["nb_hunters", "Hunters au début", 1, 1, 10],
-  ["duration_min", "Durée (min)", 5, 5, 180],
-  ["head_start_min", "Avance de départ (min)", 1, 0, 30],
-  ["zone_radius_m", "Rayon de la zone (m)", 50, 50, 5000],
-  ["reveal_min", "Révélation toutes les (min)", 1, 1, 60],
-  ["deathtime_min", "DeathTime (min)", 1, 0, 60],
-  ["extraction_after_min", "Extraction à la minute", 1, 1, 179],
-] as const;
-
-const CHOIX = [
-  [
-    "zone_mode",
-    "Centre de la zone",
-    [
-      ["fixed", "Fixe"],
-      ["moving", "Mobile"],
-    ],
-  ],
-  [
-    "caught_mode",
-    "Runner attrapé",
-    [
-      ["eliminated", "Éliminé"],
-      ["join_hunters", "Devient hunter"],
-    ],
-  ],
-  [
-    "victory_mode",
-    "Victoire",
-    [
-      ["time", "Temps"],
-      ["extraction", "Extraction"],
-    ],
-  ],
-] as const;
+// Ces paramètres sont des choix. Tous les autres sont des nombres.
+const CHOIX = ["zone_mode", "caught_mode", "victory_mode"];
 
 export default function SettingsScreen() {
   const { gameId } = useLocalSearchParams<{ gameId: string }>();
-  const [r, setR] = useState<Record<string, any> | null>(null);
+  const [valeurs, setValeurs] = useState<Record<string, string> | null>(null);
+  const [enCours, setEnCours] = useState(false);
 
+  // À l'ouverture, on affiche les paramètres actuels
   useEffect(() => {
-    supabase
-      .from("games")
-      .select("*")
-      .eq("id", gameId)
-      .single()
-      .then(({ data }) => setR(data));
+    lireParametres(gameId).then(({ data, error }) => {
+      if (error) {
+        Alert.alert("Erreur", error.message);
+        return;
+      }
+      const textes: Record<string, string> = {};
+      for (const [nom, valeur] of Object.entries(data)) {
+        textes[nom] = String(valeur);
+      }
+      setValeurs(textes);
+    });
   }, [gameId]);
 
-  if (!r) return null;
-  const changer = (cle: string, valeur: string | number) =>
-    setR({ ...r, [cle]: valeur });
-
   async function enregistrer() {
-    if (!r) return;
-    if (
-      r.victory_mode === "extraction" &&
-      r.extraction_after_min >= r.duration_min
-    )
-      return Alert.alert("L'extraction doit apparaître avant la fin");
-
-    const { status } = await Location.requestForegroundPermissionsAsync();
-    if (status !== "granted")
-      return Alert.alert("Localisation nécessaire pour la zone");
-    const { coords } = await Location.getCurrentPositionAsync({});
-
-    const p: Record<string, any> = {
-      zone_lat: coords.latitude,
-      zone_lng: coords.longitude,
-    };
-    for (const [cle] of [...NOMBRES, ...CHOIX]) p[cle] = r[cle];
-
-    const { error } = await supabase.rpc("save_settings", {
-      p_game_id: gameId,
-      p,
-    });
-    if (error) return Alert.alert("Erreur", error.message);
-    router.back();
+    if (!valeurs) return;
+    const aEnvoyer: Record<string, string | number> = {};
+    for (const [nom, texte] of Object.entries(valeurs)) {
+      if (CHOIX.includes(nom)) {
+        aEnvoyer[nom] = texte;
+      } else if (/^\d{1,6}$/.test(texte)) {
+        aEnvoyer[nom] = Number(texte);
+      } else {
+        Alert.alert("Erreur", "Remplis chaque case avec un nombre entier.");
+        return;
+      }
+    }
+    setEnCours(true);
+    const erreur = await enregistrerParametres(gameId, aEnvoyer);
+    setEnCours(false);
+    if (erreur) Alert.alert("Erreur", erreur.message);
+    else router.back();
   }
 
+  if (!valeurs) {
+    return (
+      <SafeAreaView style={styles.ecran}>
+        <Text style={styles.titre}>Chargement…</Text>
+      </SafeAreaView>
+    );
+  }
+
+  const modifier = (nom: string) => (texte: string) =>
+    setValeurs({ ...valeurs, [nom]: texte });
+  const champ = (nom: string) => ({
+    valeur: valeurs[nom],
+    onChange: modifier(nom),
+  });
+
   return (
-    <SafeAreaView style={styles.page}>
-      <ScrollView contentContainerStyle={styles.contenu}>
-        {NOMBRES.map(([cle, nom, pas, min, max]) => (
-          <View key={cle} style={styles.ligne}>
-            <Text style={styles.nom}>{nom}</Text>
-            <Button
-              title="−"
-              onPress={() => changer(cle, Math.max(min, r[cle] - pas))}
+    <SafeAreaView style={styles.ecran}>
+      <KeyboardAvoidingView style={styles.flex} behavior="padding">
+        <ScrollView
+          contentContainerStyle={styles.contenu}
+          keyboardShouldPersistTaps="handled"
+        >
+          <Text style={styles.titre}>Paramètres</Text>
+
+          <Section titre="Partie">
+            <Nombre label="Nombre de hunters" {...champ("nb_hunters")} />
+            <Nombre label="Durée" unite="min" {...champ("duration_min")} />
+            <Nombre
+              label="Avance des runners"
+              unite="min"
+              {...champ("head_start_min")}
             />
-            <Text style={styles.valeur}>{r[cle]}</Text>
-            <Button
-              title="+"
-              onPress={() => changer(cle, Math.min(max, r[cle] + pas))}
+          </Section>
+
+          <Section titre="Zone">
+            <Nombre
+              label="Rayon de départ"
+              unite="m"
+              {...champ("zone_radius_m")}
             />
-          </View>
-        ))}
-        {CHOIX.map(([cle, nom, options]) => (
-          <View key={cle} style={styles.ligne}>
-            <Text style={styles.nom}>{nom}</Text>
-            {options.map(([valeur, texte]) => (
-              <Button
-                key={valeur}
-                title={texte}
-                color={r[cle] === valeur ? "#2563eb" : "#999"}
-                onPress={() => changer(cle, valeur)}
+            <Nombre label="Rayon final" unite="m" {...champ("zone_final_m")} />
+            <Choix
+              label="Réduction"
+              options={[
+                ["fixed", "Centre fixe"],
+                ["moving", "Centre mobile"],
+              ]}
+              {...champ("zone_mode")}
+            />
+          </Section>
+
+          <Section titre="Positions des runners">
+            <Nombre
+              label="Révélation toutes les"
+              unite="min"
+              {...champ("reveal_min")}
+            />
+            <Nombre
+              label="Flou (0 = exact)"
+              unite="% du rayon"
+              {...champ("reveal_blur_pct")}
+            />
+            <Nombre
+              label="DeathTime (0 = aucun)"
+              unite="min"
+              {...champ("deathtime_min")}
+            />
+          </Section>
+
+          <Section titre="Runner attrapé">
+            <Choix
+              options={[
+                ["eliminated", "Éliminé"],
+                ["join_hunters", "Rejoint les hunters"],
+              ]}
+              {...champ("caught_mode")}
+            />
+          </Section>
+
+          <Section titre="Victoire des runners">
+            <Choix
+              options={[
+                ["time", "Survivre"],
+                ["extraction", "Extraction"],
+              ]}
+              {...champ("victory_mode")}
+            />
+            {valeurs.victory_mode === "time" ? (
+              <Nombre
+                label="Tolérance hors zone à la fin"
+                unite="m"
+                {...champ("out_tolerance_m")}
               />
-            ))}
-          </View>
-        ))}
-        <Button title="Enregistrer" onPress={enregistrer} />
-      </ScrollView>
+            ) : (
+              <>
+                <Nombre
+                  label="Extraction après"
+                  unite="min"
+                  {...champ("extraction_after_min")}
+                />
+                <Nombre
+                  label="Rayon de l'extraction"
+                  unite="m"
+                  {...champ("extract_radius_m")}
+                />
+              </>
+            )}
+          </Section>
+
+          <Button
+            title={enCours ? "Enregistrement…" : "Enregistrer"}
+            disabled={enCours}
+            onPress={enregistrer}
+          />
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
+function Section({ titre, children }: { titre: string; children: ReactNode }) {
+  return (
+    <View style={styles.section}>
+      <Text style={styles.sousTitre}>{titre}</Text>
+      {children}
+    </View>
+  );
+}
+
+type Champ = { valeur: string; onChange: (texte: string) => void };
+
+function Nombre({
+  label,
+  unite,
+  valeur,
+  onChange,
+}: Champ & { label: string; unite?: string }) {
+  return (
+    <View style={styles.ligne}>
+      <Text style={styles.label}>{label}</Text>
+      <TextInput
+        style={styles.input}
+        value={valeur}
+        onChangeText={onChange}
+        keyboardType="number-pad"
+        maxLength={6}
+        selectTextOnFocus
+        accessibilityLabel={label}
+      />
+      <Text style={styles.unite}>{unite}</Text>
+    </View>
+  );
+}
+
+function Choix({
+  label,
+  options,
+  valeur,
+  onChange,
+}: Champ & { label?: string; options: [string, string][] }) {
+  return (
+    <View style={styles.choix}>
+      {label && <Text style={styles.label}>{label}</Text>}
+      <View style={styles.boutons}>
+        {options.map(([code, texte]) => {
+          const actif = code === valeur;
+          return (
+            <Pressable
+              key={code}
+              style={[styles.bouton, actif && styles.boutonActif]}
+              onPress={() => onChange(code)}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: actif }}
+            >
+              <Text style={[styles.texteBouton, actif && styles.texteActif]}>
+                {texte}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: "#fff" },
-  contenu: { padding: 16, gap: 16 },
+  ecran: { flex: 1, backgroundColor: "#fff" },
+  flex: { flex: 1 },
+  contenu: { padding: 24, gap: 24 },
+  titre: {
+    fontSize: 28,
+    fontWeight: "bold",
+    textAlign: "center",
+    color: "#111",
+  },
+  section: { gap: 12 },
+  sousTitre: { fontSize: 18, fontWeight: "bold", color: "#111" },
   ligne: { flexDirection: "row", alignItems: "center", gap: 8 },
-  nom: { flex: 1, color: "#111" },
-  valeur: { minWidth: 48, textAlign: "center", color: "#111" },
+  label: { flex: 1, fontSize: 16, color: "#111" },
+  input: {
+    width: 76,
+    borderWidth: 1,
+    borderColor: "#ccc",
+    borderRadius: 8,
+    padding: 10,
+    fontSize: 16,
+    textAlign: "center",
+    color: "#111",
+  },
+  unite: { width: 76, color: "#666" },
+  choix: { gap: 8 },
+  boutons: { flexDirection: "row", gap: 8 },
+  bouton: {
+    flex: 1,
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "#ccc",
+    borderRadius: 8,
+    padding: 12,
+  },
+  boutonActif: { backgroundColor: "#111", borderColor: "#111" },
+  texteBouton: { textAlign: "center", color: "#111" },
+  texteActif: { color: "#fff", fontWeight: "bold" },
 });
