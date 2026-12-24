@@ -8,6 +8,20 @@ import { SafeAreaView } from "react-native-safe-area-context";
 export default function LobbyScreen() {
   const { gameId, code } = useLocalSearchParams();
   const [players, setPlayers] = useState<{ id: string; pseudo: string }[]>([]);
+  const [hote, setHote] = useState(false);
+
+  useEffect(() => {
+    async function verifier() {
+      const { data: auth } = await supabase.auth.getSession();
+      const { data } = await supabase
+        .from("games")
+        .select("host_id")
+        .eq("id", gameId)
+        .single();
+      setHote(data?.host_id === auth.session?.user.id);
+    }
+    verifier();
+  }, [gameId]);
 
   useEffect(() => {
     async function charger() {
@@ -36,7 +50,12 @@ export default function LobbyScreen() {
   }, [gameId]);
 
   async function lancer() {
-    const erreur = await lancerPartie(gameId);
+    const { data } = await supabase
+      .from("games")
+      .select("nb_hunters")
+      .eq("id", gameId)
+      .single();
+    const erreur = await lancerPartie(gameId, data?.nb_hunters);
     if (erreur) return Alert.alert("Erreur", erreur.message);
     router.push({ pathname: "/game", params: { gameId } });
   }
@@ -49,6 +68,14 @@ export default function LobbyScreen() {
           {p.pseudo}
         </Text>
       ))}
+      {hote && (
+        <Button
+          title="Réglages"
+          onPress={() =>
+            router.push({ pathname: "/settings", params: { gameId } })
+          }
+        />
+      )}
       <Button title="Lancer la partie" onPress={lancer} />
       <Button
         title="Voir la carte"
