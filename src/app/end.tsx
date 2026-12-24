@@ -4,7 +4,13 @@ import { useEffect, useState } from "react";
 import { Button, ScrollView, StyleSheet, Text } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-type Joueur = { id: string; pseudo: string; role: string; is_caught: boolean };
+type Joueur = {
+  id: string;
+  pseudo: string;
+  role: string;
+  is_caught: boolean;
+  was_caught: boolean;
+};
 
 export default function EndScreen() {
   const { gameId } = useLocalSearchParams<{ gameId: string }>();
@@ -20,7 +26,7 @@ export default function EndScreen() {
       .then(({ data }) => setGagnant(data?.winner ?? ""));
     supabase
       .from("players")
-      .select("id, pseudo, role, is_caught")
+      .select("id, pseudo, role, is_caught, was_caught")
       .eq("game_id", gameId)
       .then(({ data }) => setJoueurs(data ?? []));
   }, [gameId]);
@@ -42,7 +48,7 @@ export default function EndScreen() {
         {joueurs.map((j) => (
           <Text key={j.id} style={styles.joueur}>
             {aGagne(j) ? "🏆" : "❌"} {j.pseudo} ({j.role})
-            {j.is_caught ? " : pris" : ""}
+            {j.was_caught ? " : pris" : ""}
           </Text>
         ))}
       </ScrollView>

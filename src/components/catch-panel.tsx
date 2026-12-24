@@ -4,7 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Modal, StyleSheet, Text, View } from "react-native";
 import QRCode from "react-native-qrcode-svg";
 
-type Joueur = { id: string; role: string | null; is_caught: boolean };
+type Joueur = {
+  id: string;
+  role: string | null;
+  is_caught: boolean;
+  was_caught: boolean;
+};
 
 export default function CatchPanel({ gameId }: { gameId: string }) {
   const [moi, setMoi] = useState<Joueur | null>(null);
@@ -18,7 +23,7 @@ export default function CatchPanel({ gameId }: { gameId: string }) {
       const { data: auth } = await supabase.auth.getSession();
       const { data } = await supabase
         .from("players")
-        .select("id, role, is_caught")
+        .select("id, role, is_caught, was_caught")
         .eq("game_id", gameId)
         .eq("user_id", auth.session?.user.id)
         .single();
@@ -85,6 +90,9 @@ export default function CatchPanel({ gameId }: { gameId: string }) {
   return (
     <View style={styles.panneau}>
       {moi.is_caught && <Text style={styles.texte}>Tu es pris !</Text>}
+      {moi.was_caught && moi.role === "hunter" && (
+        <Text style={styles.texte}>Attrapé : tu es maintenant hunter !</Text>
+      )}
       {!moi.is_caught && moi.role === "runner" && (
         <>
           {code !== "" && <QRCode value={code} size={140} />}
