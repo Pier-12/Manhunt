@@ -1,8 +1,10 @@
 import Alertes from "@/components/alerts";
 import CatchPanel from "@/components/catch-panel";
+import { useConfirmerRetour } from "@/hooks/use-confirmer-retour";
 import { useGame } from "@/hooks/use-game";
 import { useLocation } from "@/hooks/use-location";
 import { formatTemps } from "@/lib/game";
+import { quitterSuivi } from "@/lib/suivi";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef } from "react";
 import { StyleSheet, Text, View } from "react-native";
@@ -38,6 +40,16 @@ export default function GameScreen() {
     if (etat?.status === "finished")
       router.replace({ pathname: "/end", params: { gameId } });
   }, [etat?.status, gameId]);
+
+  // Pendant la partie, la touche retour demande confirmation
+  useConfirmerRetour(
+    etat?.status !== "waiting",
+    "Ta position ne sera plus envoyée. Tu pourras reprendre depuis l'accueil.",
+    () => {
+      quitterSuivi();
+      router.dismissTo("/");
+    },
+  );
 
   return (
     <View style={styles.container}>

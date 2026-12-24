@@ -6,31 +6,46 @@ begin;
 
 -- ============ 1. LES COLONNES ============
 
--- Paramètres de la partie (min = minutes, m = mètres)
-alter table games add column if not exists nb_hunters int not null default 1;
+-- Paramètres de la partie (min = minutes, m = mètres).
+-- Une colonne qui existe déjà n'est pas modifiée.
+alter table games add column if not exists host_id uuid default auth.uid();
+alter table games add column if not exists nb_hunters int not null default 1
+  check (nb_hunters >= 1);
 alter table games add column if not exists duration_min int not null default 30;
-alter table games add column if not exists head_start_min int not null default 3;
+alter table games add column if not exists head_start_min int not null default 5
+  check (head_start_min between 0 and 30);
+alter table games add column if not exists zone_lat double precision;
+alter table games add column if not exists zone_lng double precision;
+alter table games add column if not exists zone_radius_m int not null default 500
+  check (zone_radius_m between 50 and 5000);
+alter table games add column if not exists zone_final_m int not null default 100;
+alter table games add column if not exists zone_mode text not null default 'fixed'
+  check (zone_mode in ('fixed', 'moving'));
+alter table games add column if not exists out_tolerance_m int not null default 50;
 alter table games add column if not exists reveal_min int not null default 5;
 alter table games alter column reveal_min set default 5;
 alter table games add column if not exists reveal_blur_pct int not null default 20;
-alter table games add column if not exists death_time_min int not null default 5;
-alter table games add column if not exists zone_radius_m int not null default 500;
-alter table games add column if not exists zone_final_m int not null default 100;
-alter table games add column if not exists zone_mode text not null default 'center'
-  check (zone_mode in ('center', 'moving'));
-alter table games add column if not exists out_tolerance_m int not null default 50;
-alter table games add column if not exists caught_mode text not null default 'out'
-  check (caught_mode in ('out', 'hunter'));
-alter table games add column if not exists win_mode text not null default 'time'
-  check (win_mode in ('time', 'extraction'));
-alter table games add column if not exists extract_after_min int not null default 20;
+alter table games add column if not exists deathtime_min int not null default 5
+  check (deathtime_min between 0 and 60);
+alter table games add column if not exists caught_mode text not null default 'eliminated'
+  check (caught_mode in ('join_hunters', 'eliminated'));
+alter table games add column if not exists victory_mode text not null default 'time'
+  check (victory_mode in ('time', 'extraction'));
+alter table games add column if not exists extraction_after_min int not null default 20
+  check (extraction_after_min >= 1);
 alter table games add column if not exists extract_radius_m int not null default 20;
 
--- Centre de départ de la zone, et équipe gagnante
-alter table games add column if not exists zone_latitude double precision;
-alter table games add column if not exists zone_longitude double precision;
+-- Équipe gagnante
 alter table games add column if not exists winner text
   check (winner in ('hunter', 'runner'));
+
+-- Supprime les colonnes en double créées par l'ancienne version de ce fichier
+alter table games
+  drop column if exists death_time_min,
+  drop column if exists win_mode,
+  drop column if exists extract_after_min,
+  drop column if exists zone_latitude,
+  drop column if exists zone_longitude;
 
 -- Résultat de chaque joueur
 alter table players add column if not exists extracted_at timestamptz;
@@ -152,13 +167,13 @@ begin
         + (trajet->(etape + 1)->>1)::float8 * reste;
   end if;
   select m.latitude, m.longitude into latitude, longitude
-    from move_point(g.zone_latitude, g.zone_longitude, dx, dy) m;
+    from move_point(g.zone_lat, g.zone_lng, dx, dy) m;
 end;
 $$;
 
 -- ============ 3. LES PARAMÈTRES ============
 
--- Enregistre les paramètres, seulement avant le lancement
+-- Enregistre les paramètres : seulement le créateur, et avant le lancement
 create or replace function set_settings(p_game_id uuid, p_settings jsonb)
 returns void
 language plpgsql
@@ -168,57 +183,62 @@ as $$
 declare
   g games;
 begin
-  if not is_in_game(p_game_id) then
-    raise exception 'Tu n''es pas dans cette partie';
-  end if;
-
-  -- coalesce : si un paramètre n'est pas envoyé, il garde sa valeur
-  update games set
-    nb_hunters = coalesce((p_settings->>'nb_hunters')::int, nb_hunters),
-    duration_min = coalesce((p_settings->>'duration_min')::int, duration_min),
-    head_start_min = coalesce((p_settings->>'head_start_min')::int, head_start_min),
-    reveal_min = coalesce((p_settings->>'reveal_min')::int, reveal_min),
-    reveal_blur_pct = coalesce((p_settings->>'reveal_blur_pct')::int, reveal_blur_pct),
-    death_time_min = coalesce((p_settings->>'death_time_min')::int, death_time_min),
-    zone_radius_m = coalesce((p_settings->>'zone_radius_m')::int, zone_radius_m),
-    zone_final_m = coalesce((p_settings->>'zone_final_m')::int, zone_final_m),
-    zone_mode = coalesce(p_settings->>'zone_mode', zone_mode),
-    out_tolerance_m = coalesce((p_settings->>'out_tolerance_m')::int, out_tolerance_m),
-    caught_mode = coalesce(p_settings->>'caught_mode', caught_mode),
-    win_mode = coalesce(p_settings->>'win_mode', win_mode),
-    extract_after_min = coalesce((p_settings->>'extract_after_min')::int, extract_after_min),
-    extract_radius_m = coalesce((p_settings->>'extract_radius_m')::int, extract_radius_m)
-    where id = p_game_id and status = 'waiting'
-    returning * into g;
+  select * into g from games
+    where id = p_game_id and host_id = auth.uid() and status = 'waiting'
+    for update;
   if not found then
-    raise exception 'La partie est déjà lancée';
+    raise exception 'Seul le créateur peut régler la partie, avant son lancement';
   end if;
 
-  -- Une erreur ici annule tout l'enregistrement
+  -- Remplace les valeurs reçues, garde les autres
+  g := jsonb_populate_record(g, p_settings);
+
   if g.nb_hunters < 1 then
     raise exception 'Il faut au moins 1 hunter'; end if;
   if g.duration_min not between 1 and 600 then
     raise exception 'La durée doit être entre 1 et 600 minutes'; end if;
-  if g.head_start_min not between 0 and 60 then
-    raise exception 'L''avance doit être entre 0 et 60 minutes'; end if;
+  if g.head_start_min not between 0 and 30 then
+    raise exception 'L''avance doit être entre 0 et 30 minutes'; end if;
   if g.reveal_min < 1 then
     raise exception 'L''intervalle des révélations doit être d''au moins 1 minute'; end if;
   if g.reveal_blur_pct not between 0 and 100 then
     raise exception 'Le flou doit être entre 0 et 100 %%'; end if;
-  if g.death_time_min not between 0 and g.duration_min then
-    raise exception 'Le DeathTime ne peut pas dépasser la durée'; end if;
-  if g.zone_radius_m not between 20 and 20000 then
-    raise exception 'Le rayon de départ doit être entre 20 et 20000 mètres'; end if;
+  if g.deathtime_min not between 0 and least(60, g.duration_min) then
+    raise exception 'Le DeathTime ne peut pas dépasser la durée, ni 60 minutes'; end if;
+  if g.zone_radius_m not between 50 and 5000 then
+    raise exception 'Le rayon de départ doit être entre 50 et 5000 mètres'; end if;
   if g.zone_final_m not between 10 and g.zone_radius_m then
     raise exception 'Le rayon final doit être entre 10 mètres et le rayon de départ'; end if;
+  if (g.zone_lat is null) <> (g.zone_lng is null)
+      or g.zone_lat not between -85 and 85 or g.zone_lng not between -180 and 180 then
+    raise exception 'Le centre de la zone est invalide'; end if;
   if g.out_tolerance_m < 0 then
     raise exception 'La tolérance ne peut pas être négative'; end if;
-  if g.win_mode = 'extraction' then
-    if g.extract_after_min < 0 or g.extract_after_min >= g.duration_min then
-      raise exception 'L''extraction doit apparaître avant la fin de la partie'; end if;
+  if g.victory_mode = 'extraction' then
+    if g.extraction_after_min not between 1 and g.duration_min - 1 then
+      raise exception 'L''extraction doit apparaître après 1 minute au moins, et avant la fin'; end if;
     if g.extract_radius_m < 5 then
       raise exception 'Le rayon d''extraction doit être d''au moins 5 mètres'; end if;
   end if;
+
+  update games set
+    nb_hunters = g.nb_hunters,
+    duration_min = g.duration_min,
+    head_start_min = g.head_start_min,
+    zone_lat = g.zone_lat,  -- null : le centre sera choisi au lancement
+    zone_lng = g.zone_lng,
+    zone_radius_m = g.zone_radius_m,
+    zone_final_m = g.zone_final_m,
+    zone_mode = g.zone_mode,
+    out_tolerance_m = g.out_tolerance_m,
+    reveal_min = g.reveal_min,
+    reveal_blur_pct = g.reveal_blur_pct,
+    deathtime_min = g.deathtime_min,
+    caught_mode = g.caught_mode,
+    victory_mode = g.victory_mode,
+    extraction_after_min = g.extraction_after_min,
+    extract_radius_m = g.extract_radius_m
+    where id = p_game_id;
 end;
 $$;
 
@@ -259,6 +279,34 @@ begin
     select id from players where game_id = g.id
     order by random() limit nb
   );
+end;
+$$;
+
+-- Quitter la salle d'attente. Si le créateur part, un autre joueur le remplace.
+create or replace function leave_game(p_game_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  g games;
+begin
+  select * into g from games where id = p_game_id and status = 'waiting' for update;
+  if not found or not is_in_game(p_game_id) then
+    return;  -- partie déjà lancée ou déjà quittée : rien à faire
+  end if;
+
+  delete from players where game_id = g.id and user_id = auth.uid();
+  if not exists (select 1 from players where game_id = g.id) then
+    delete from games where id = g.id;
+  else
+    -- Cette mise à jour prévient aussi les autres téléphones en direct
+    update games set host_id = case when g.host_id = auth.uid()
+        then (select user_id from players where game_id = g.id limit 1)
+        else g.host_id end
+      where id = g.id;
+  end if;
 end;
 $$;
 
@@ -305,20 +353,15 @@ begin
 
   if g.status = 'playing' then
     t := extract(epoch from now() - g.started_at) - g.head_start_min * 60;
-    death_time := g.death_time_min > 0 and t >= duree - g.death_time_min * 60;
+    death_time := g.deathtime_min > 0 and t >= duree - g.deathtime_min * 60;
 
     if t < duree and p_lat is not null and p_lng is not null
         and not moi.is_caught and moi.extracted_at is null then
 
-      -- La première position reçue devient le centre de la zone
-      if g.zone_latitude is null then
-        update games set zone_latitude = p_lat, zone_longitude = p_lng
+      -- Si aucun centre n'est choisi, la première position reçue devient le centre
+      if g.zone_lat is null or g.zone_lng is null then
+        update games set zone_lat = p_lat, zone_lng = p_lng
           where id = g.id returning * into g;
-        insert into game_secrets (game_id, zone_path)
-          values (g.id, case when g.zone_mode = 'moving'
-            then random_zone_path(g.zone_radius_m, g.zone_final_m) end)
-          on conflict (game_id) do update set zone_path = excluded.zone_path
-          returning * into s;
       end if;
 
       -- J'enregistre ma position
@@ -328,7 +371,14 @@ begin
         set latitude = p_lat, longitude = p_lng, updated_at = now();
     end if;
 
-    if g.zone_latitude is not null then
+    if g.zone_lat is not null and g.zone_lng is not null then
+      -- Au début, on tire au hasard le trajet de la zone mobile
+      if s.game_id is null then
+        insert into game_secrets (game_id, zone_path)
+          values (g.id, case when g.zone_mode = 'moving'
+            then random_zone_path(g.zone_radius_m, g.zone_final_m) end)
+          returning * into s;
+      end if;
       select * into z from zone_at(g, s.zone_path, t);
 
       -- Révélation : une position floue, tirée au hasard autour de la vraie
@@ -343,7 +393,7 @@ begin
       end if;
 
       -- Extraction : apparaît au hasard dans la zone restante
-      if g.win_mode = 'extraction' and t >= g.extract_after_min * 60 then
+      if g.victory_mode = 'extraction' and t >= g.extraction_after_min * 60 then
         if s.extract_latitude is null then
           select * into p from random_point(z.latitude, z.longitude,
             greatest(0, z.rayon - g.extract_radius_m));
@@ -367,10 +417,10 @@ begin
         where game_id = g.id and role = 'runner'
         and not is_caught and extracted_at is null) then
       update players set has_won = false where game_id = g.id;
-      if g.win_mode = 'extraction' then
+      if g.victory_mode = 'extraction' then
         update players set has_won = true
           where game_id = g.id and role = 'runner' and extracted_at is not null;
-      elsif g.zone_latitude is not null then
+      elsif g.zone_lat is not null then
         -- Libre et pas trop loin de la zone finale
         update players set has_won = true
           from positions pos
@@ -453,11 +503,11 @@ begin
       and role = 'runner' and not is_caught and extracted_at is null),
     'proximite', case when proche <= 25 then 3 when proche <= 50 then 2
       when proche <= 100 then 1 else 0 end,
-    'zone', case when g.status = 'playing' and g.zone_latitude is not null
+    'zone', case when g.status = 'playing' and g.zone_lat is not null
       then jsonb_build_object('latitude', z.latitude, 'longitude', z.longitude,
         'rayon', round(z.rayon)) end,
-    'extractionDans', case when g.status = 'playing' and g.win_mode = 'extraction'
-      then ceil(greatest(0, g.extract_after_min * 60 - t)) end,
+    'extractionDans', case when g.status = 'playing' and g.victory_mode = 'extraction'
+      then ceil(greatest(0, g.extraction_after_min * 60 - t)) end,
     'extraction', case when g.status = 'playing' and s.extract_latitude is not null
       then jsonb_build_object('latitude', s.extract_latitude,
         'longitude', s.extract_longitude, 'rayon', g.extract_radius_m) end,
@@ -469,6 +519,7 @@ $$;
 
 grant execute on function set_settings to authenticated;
 grant execute on function start_game to authenticated;
+grant execute on function leave_game to authenticated;
 grant execute on function sync_game to authenticated;
 
 commit;

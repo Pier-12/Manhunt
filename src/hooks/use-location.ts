@@ -1,7 +1,6 @@
+import type { Position } from "@/lib/suivi";
 import * as Location from "expo-location";
 import { useEffect, useState } from "react";
-
-export type Position = { latitude: number; longitude: number };
 
 // Suit ma position GPS tant que l'écran est ouvert
 export function useLocation() {

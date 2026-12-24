@@ -1,4 +1,5 @@
-import { lancerPartie } from "@/lib/game";
+import { useConfirmerRetour } from "@/hooks/use-confirmer-retour";
+import { lancerPartie, quitterSalle } from "@/lib/game";
 import { supabase } from "@/lib/supabase";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
@@ -10,27 +11,32 @@ export default function LobbyScreen() {
   const [players, setPlayers] = useState<{ id: string; pseudo: string }[]>([]);
   const [hote, setHote] = useState(false);
 
+  // Recharge les joueurs et la partie. Dès qu'elle est lancée, on ouvre la carte.
   useEffect(() => {
-    async function verifier() {
-      const { data: auth } = await supabase.auth.getSession();
-      const { data } = await supabase
-        .from("games")
-        .select("host_id")
-        .eq("id", gameId)
-        .single();
-      setHote(data?.host_id === auth.session?.user.id);
-    }
-    verifier();
-  }, [gameId]);
+    let parti = false;
 
-  useEffect(() => {
     async function charger() {
-      const { data } = await supabase
+      const { data: auth } = await supabase.auth.getSession();
+      const { data: joueurs } = await supabase
         .from("players")
         .select("id, pseudo")
         .eq("game_id", gameId);
-      if (data) setPlayers(data);
+      const { data: partie } = await supabase
+        .from("games")
+        .select("host_id, status")
+        .eq("id", gameId)
+        .single();
+      if (parti) return;
+      if (joueurs) setPlayers(joueurs);
+      if (!partie) return;
+      setHote(partie.host_id === auth.session?.user.id);
+      if (partie.status === "playing") {
+        parti = true;
+        clearInterval(secours);
+        router.replace({ pathname: "/game", params: { gameId } });
+      }
     }
+
     const channel = supabase
       .channel(`lobby-${gameId}`)
       .on(
@@ -43,27 +49,6 @@ export default function LobbyScreen() {
         },
         charger,
       )
-      .subscribe(() => charger());
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [gameId]);
-
-  useEffect(() => {
-    let parti = false;
-    async function verifierStatut() {
-      const { data } = await supabase
-        .from("games")
-        .select("status")
-        .eq("id", gameId)
-        .single();
-      if (data?.status === "playing" && !parti) {
-        parti = true;
-        router.replace({ pathname: "/game", params: { gameId } });
-      }
-    }
-    const channel = supabase
-      .channel(`start-${gameId}`)
       .on(
         "postgres_changes",
         {
@@ -72,13 +57,25 @@ export default function LobbyScreen() {
           table: "games",
           filter: `id=eq.${gameId}`,
         },
-        verifierStatut,
+        charger,
       )
-      .subscribe(() => verifierStatut());
+      .subscribe(() => charger());
+    // Au cas où le direct serait coupé : une vérification toutes les 5 secondes
+    const secours = setInterval(charger, 5000);
+
     return () => {
+      parti = true;
+      clearInterval(secours);
       supabase.removeChannel(channel);
     };
   }, [gameId]);
+
+  // La touche retour demande confirmation, puis retire le joueur de la partie
+  useConfirmerRetour(true, "Tu ne seras plus dans cette partie.", async () => {
+    const erreur = await quitterSalle(gameId);
+    if (erreur) return Alert.alert("Erreur", erreur.message);
+    router.dismissTo("/");
+  });
 
   async function lancer() {
     const erreur = await lancerPartie(gameId);
