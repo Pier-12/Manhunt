@@ -1,3 +1,4 @@
+import Alertes from "@/components/alerts";
 import CatchPanel from "@/components/catch-panel";
 import { useConfirmerRetour } from "@/hooks/use-confirmer-retour";
 import { useGame } from "@/hooks/use-game";
@@ -13,10 +14,15 @@ import { SafeAreaView } from "react-native-safe-area-context";
 export default function GameScreen() {
   const { gameId } = useLocalSearchParams<{ gameId: string }>();
   const { position, erreur: erreurGps } = useLocation();
-  const { etat, erreur, tempsRestant, prochaineRevelation, zone } = useGame(
-    gameId,
-    position,
-  );
+  const {
+    etat,
+    erreur,
+    avanceRestante,
+    tempsRestant,
+    prochaineRevelation,
+    zone,
+    horsZone,
+  } = useGame(gameId, position);
   const carte = useRef<MapView>(null);
   const centree = useRef(false);
 
@@ -31,9 +37,8 @@ export default function GameScreen() {
   }, [position]);
 
   useEffect(() => {
-    if (etat?.status === "finished") {
+    if (etat?.status === "finished")
       router.replace({ pathname: "/end", params: { gameId } });
-    }
   }, [etat?.status, gameId]);
 
   // Pendant la partie, la touche retour demande confirmation
@@ -55,40 +60,59 @@ export default function GameScreen() {
       >
         {zone && (
           <Circle
-            center={{ latitude: zone.latitude, longitude: zone.longitude }}
+            center={zone}
             radius={zone.rayon}
             strokeColor="#2563eb"
             fillColor="rgba(37,99,235,0.1)"
           />
         )}
-        {etat?.joueurs.map(
-          (j) =>
-            j.latitude != null && (
-              <Marker
-                key={j.id}
-                coordinate={{ latitude: j.latitude, longitude: j.longitude }}
-                title={j.pseudo}
-                pinColor={j.role === "hunter" ? "red" : "green"}
-              />
-            ),
+        {etat?.extraction && (
+          <Circle
+            center={etat.extraction}
+            radius={etat.extraction.rayon}
+            strokeColor="#f59e0b"
+            fillColor="rgba(245,158,11,0.3)"
+          />
         )}
+        {etat?.joueurs
+          .filter((j) => j.latitude != null && j.precision > 0)
+          .map((j) => (
+            <Circle
+              key={"flou-" + j.id}
+              center={j}
+              radius={j.precision}
+              strokeColor="#16a34a"
+              fillColor="rgba(22,163,74,0.2)"
+            />
+          ))}
+        {etat?.joueurs
+          .filter((j) => j.latitude != null && !j.precision)
+          .map((j) => (
+            <Marker
+              key={j.id}
+              coordinate={j}
+              title={j.pseudo}
+              pinColor={j.role === "hunter" ? "red" : "green"}
+            />
+          ))}
       </MapView>
       <SafeAreaView style={styles.bandeau} edges={["bottom"]}>
-        {etat?.status === "finished" ? (
+        {etat?.status === "playing" && (
+          <Alertes
+            role={etat.role}
+            avance={avanceRestante}
+            deathtime={etat.deathTime}
+            horsZone={etat.role === "runner" && horsZone}
+          />
+        )}
+        <Text style={styles.texte}>
+          Rôle : {etat?.role ?? "--"} | Temps :{" "}
+          {etat ? formatTemps(tempsRestant) : "--:--"}
+        </Text>
+        {prochaineRevelation !== null && (
           <Text style={styles.texte}>
-            Partie terminée : victoire des {etat.gagnant}s
+            Révélation dans {formatTemps(prochaineRevelation)}
           </Text>
-        ) : (
-          <>
-            <Text style={styles.texte}>
-              Rôle : {etat?.role ?? "--"} | Temps :{" "}
-              {etat ? formatTemps(tempsRestant) : "--:--"}
-            </Text>
-            <Text style={styles.texte}>
-              Révélation dans{" "}
-              {etat ? formatTemps(prochaineRevelation) : "--:--"}
-            </Text>
-          </>
         )}
         {(erreur || erreurGps) !== "" && (
           <Text style={styles.texte}>{erreur || erreurGps}</Text>
