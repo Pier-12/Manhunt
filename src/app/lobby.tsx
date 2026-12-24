@@ -8,6 +8,20 @@ import { SafeAreaView } from "react-native-safe-area-context";
 export default function LobbyScreen() {
   const { gameId, code } = useLocalSearchParams();
   const [players, setPlayers] = useState<{ id: string; pseudo: string }[]>([]);
+  const [hote, setHote] = useState(false);
+
+  useEffect(() => {
+    async function verifier() {
+      const { data: auth } = await supabase.auth.getSession();
+      const { data } = await supabase
+        .from("games")
+        .select("host_id")
+        .eq("id", gameId)
+        .single();
+      setHote(data?.host_id === auth.session?.user.id);
+    }
+    verifier();
+  }, [gameId]);
 
   useEffect(() => {
     async function charger() {
@@ -35,10 +49,40 @@ export default function LobbyScreen() {
     };
   }, [gameId]);
 
+  useEffect(() => {
+    let parti = false;
+    async function verifierStatut() {
+      const { data } = await supabase
+        .from("games")
+        .select("status")
+        .eq("id", gameId)
+        .single();
+      if (data?.status === "playing" && !parti) {
+        parti = true;
+        router.replace({ pathname: "/game", params: { gameId } });
+      }
+    }
+    const channel = supabase
+      .channel(`start-${gameId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "games",
+          filter: `id=eq.${gameId}`,
+        },
+        verifierStatut,
+      )
+      .subscribe(() => verifierStatut());
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [gameId]);
+
   async function lancer() {
     const erreur = await lancerPartie(gameId);
     if (erreur) return Alert.alert("Erreur", erreur.message);
-    router.push({ pathname: "/game", params: { gameId } });
   }
 
   return (
@@ -49,13 +93,15 @@ export default function LobbyScreen() {
           {p.pseudo}
         </Text>
       ))}
-      <Button
-        title="Paramètres"
-        onPress={() =>
-          router.push({ pathname: "/settings", params: { gameId } })
-        }
-      />
-      <Button title="Lancer la partie" onPress={lancer} />
+      {hote && (
+        <Button
+          title="Paramètres"
+          onPress={() =>
+            router.push({ pathname: "/settings", params: { gameId } })
+          }
+        />
+      )}
+      {hote && <Button title="Lancer la partie" onPress={lancer} />}
       <Button
         title="Voir la carte"
         onPress={() => router.push({ pathname: "/game", params: { gameId } })}
