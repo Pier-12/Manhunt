@@ -49,6 +49,36 @@ export default function LobbyScreen() {
     };
   }, [gameId]);
 
+  useEffect(() => {
+    let parti = false;
+    async function verifierStatut() {
+      const { data } = await supabase
+        .from("games")
+        .select("status")
+        .eq("id", gameId)
+        .single();
+      if (data?.status === "playing" && !parti) {
+        parti = true;
+        router.replace({ pathname: "/game", params: { gameId } });
+      }
+    }
+    const channel = supabase
+      .channel(`start-${gameId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "games",
+          filter: `id=eq.${gameId}`,
+        },
+        verifierStatut,
+      )
+      .subscribe(() => verifierStatut());
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [gameId]);
   async function lancer() {
     const { data } = await supabase
       .from("games")
@@ -57,7 +87,6 @@ export default function LobbyScreen() {
       .single();
     const erreur = await lancerPartie(gameId, data?.nb_hunters);
     if (erreur) return Alert.alert("Erreur", erreur.message);
-    router.push({ pathname: "/game", params: { gameId } });
   }
 
   return (
@@ -76,7 +105,7 @@ export default function LobbyScreen() {
           }
         />
       )}
-      <Button title="Lancer la partie" onPress={lancer} />
+      {hote && <Button title="Lancer la partie" onPress={lancer} />}
       <Button
         title="Voir la carte"
         onPress={() => router.push({ pathname: "/game", params: { gameId } })}
