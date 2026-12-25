@@ -1,9 +1,11 @@
+import { C, E, F } from "@/constants/design";
 import Alertes from "@/components/alerts";
 import CatchPanel from "@/components/catch-panel";
-import { C, E, F } from "@/constants/design";
+import { useConfirmerRetour } from "@/hooks/use-confirmer-retour";
 import { useGame } from "@/hooks/use-game";
 import { useLocation } from "@/hooks/use-location";
 import { formatTemps } from "@/lib/game";
+import { quitterSuivi } from "@/lib/suivi";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef } from "react";
 import { StyleSheet, Text, View } from "react-native";
@@ -14,21 +16,9 @@ const NUIT = [
   { elementType: "geometry", stylers: [{ color: "#143529" }] },
   { elementType: "labels.text.fill", stylers: [{ color: "#8FB3A0" }] },
   { elementType: "labels.text.stroke", stylers: [{ color: "#0C241D" }] },
-  {
-    featureType: "road",
-    elementType: "geometry",
-    stylers: [{ color: "#2F5C48" }],
-  },
-  {
-    featureType: "water",
-    elementType: "geometry",
-    stylers: [{ color: "#0A2F3F" }],
-  },
-  {
-    featureType: "poi",
-    elementType: "labels",
-    stylers: [{ visibility: "off" }],
-  },
+  { featureType: "road", elementType: "geometry", stylers: [{ color: "#2F5C48" }] },
+  { featureType: "water", elementType: "geometry", stylers: [{ color: "#0A2F3F" }] },
+  { featureType: "poi", elementType: "labels", stylers: [{ visibility: "off" }] },
 ];
 
 export default function GameScreen() {
@@ -45,7 +35,6 @@ export default function GameScreen() {
   } = useGame(gameId, position);
   const carte = useRef<MapView>(null);
   const centree = useRef(false);
-  const chasseur = etat?.role === "hunter";
 
   useEffect(() => {
     if (!position || centree.current || !carte.current) return;
@@ -62,11 +51,21 @@ export default function GameScreen() {
       router.replace({ pathname: "/end", params: { gameId } });
   }, [etat?.status, gameId]);
 
+  // Pendant la partie, la touche retour demande confirmation
+  useConfirmerRetour(
+    etat?.status !== "waiting",
+    "Ta position ne sera plus envoyée. Tu pourras reprendre depuis l'accueil.",
+    () => {
+      quitterSuivi();
+      router.dismissTo("/");
+    },
+  );
+
   return (
-    <View style={s.page}>
+    <View style={styles.container}>
       <MapView
         ref={carte}
-        style={s.carte}
+        style={styles.map}
         customMapStyle={NUIT}
         showsUserLocation={position !== null}
       >
@@ -109,7 +108,7 @@ export default function GameScreen() {
             />
           ))}
       </MapView>
-      <SafeAreaView style={s.panneau} edges={["bottom"]}>
+      <SafeAreaView style={styles.bandeau} edges={["bottom"]}>
         {etat?.status === "playing" && (
           <Alertes
             role={etat.role}
@@ -118,23 +117,19 @@ export default function GameScreen() {
             horsZone={etat.role === "runner" && horsZone}
           />
         )}
-        <View style={s.entete}>
-          <Text
-            style={[s.role, { backgroundColor: chasseur ? C.orange : C.jaune }]}
-          >
-            {etat?.role ? (chasseur ? "HUNTER" : "RUNNER") : "..."}
+        <View style={styles.entete}>
+          <Text style={[styles.role, { backgroundColor: etat?.role === "hunter" ? C.orange : C.jaune }]}>
+            {etat?.role ? etat.role.toUpperCase() : "..."}
           </Text>
-          <Text style={s.temps}>
-            {etat ? formatTemps(tempsRestant) : "--:--"}
-          </Text>
+          <Text style={styles.temps}>{etat ? formatTemps(tempsRestant) : "--:--"}</Text>
         </View>
         {prochaineRevelation !== null && (
-          <Text style={s.info}>
+          <Text style={styles.texte}>
             Révélation dans {formatTemps(prochaineRevelation)}
           </Text>
         )}
         {(erreur || erreurGps) !== "" && (
-          <Text style={s.info}>{erreur || erreurGps}</Text>
+          <Text style={styles.texte}>{erreur || erreurGps}</Text>
         )}
         <CatchPanel gameId={gameId} />
       </SafeAreaView>
@@ -142,30 +137,14 @@ export default function GameScreen() {
   );
 }
 
-const s = StyleSheet.create({
-  page: { flex: 1, backgroundColor: C.fond },
-  carte: { flex: 1 },
-  panneau: {
-    backgroundColor: C.fond,
-    borderTopWidth: 4,
-    borderColor: C.orange,
-    paddingHorizontal: E.m,
-    paddingTop: E.s,
-    gap: E.s,
-  },
-  entete: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  role: {
-    fontFamily: F.titre,
-    fontSize: 24,
-    color: C.fond,
-    paddingHorizontal: E.m,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: C.fond },
+  map: { flex: 1 },
+  bandeau: { backgroundColor: C.fond, borderTopWidth: 4, borderColor: C.orange,
+    paddingHorizontal: E.m, paddingTop: E.s, gap: E.s },
+  entete: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  role: { fontFamily: F.titre, fontSize: 24, color: C.fond, paddingHorizontal: E.m,
+    paddingVertical: 4, borderRadius: 8 },
   temps: { fontFamily: F.titre, fontSize: 48, color: C.encre },
-  info: { fontFamily: F.fort, color: C.gris },
+  texte: { fontFamily: F.fort, textAlign: "center", color: C.gris },
 });

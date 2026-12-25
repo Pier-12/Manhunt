@@ -1,7 +1,9 @@
+import Bouton from "@/components/bouton";
+import { C } from "@/constants/design";
 import { useLocation } from "@/hooks/use-location";
 import type { Position } from "@/lib/suivi";
 import { useEffect, useRef, useState } from "react";
-import { BackHandler, Button, StyleSheet, Text, View } from "react-native";
+import { BackHandler, StyleSheet, Text, View } from "react-native";
 import MapView, { Circle, Marker } from "react-native-maps";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -70,10 +72,10 @@ export default function ZonePicker({
             <Circle
               center={choix}
               radius={rayon}
-              strokeColor="#2563eb"
-              fillColor="rgba(37,99,235,0.1)"
+              strokeColor={C.orange}
+              fillColor="rgba(255,91,20,0.12)"
             />
-            <Circle center={choix} radius={rayonFinal} strokeColor="#dc2626" />
+            <Circle center={choix} radius={rayonFinal} strokeColor={C.danger} />
           </>
         )}
       </MapView>
@@ -84,15 +86,15 @@ export default function ZonePicker({
             : "Touche la carte pour placer le centre de la zone."}
         </Text>
         {erreur !== "" && <Text style={styles.texte}>{erreur}</Text>}
-        <Button title="Centrer sur moi" disabled={!position} onPress={surMoi} />
-        <Button
-          title="Valider"
+        <Bouton titre="Centrer sur moi" disabled={!position} onPress={surMoi} />
+        <Bouton
+          titre="Valider"
           disabled={!choix}
           onPress={() => onValider(choix)}
         />
-        <Button
-          title="Automatique : au point de lancement"
-          color="#666"
+        <Bouton
+          titre="Automatique : au point de lancement"
+          secondaire
           onPress={() => onValider(null)}
         />
       </SafeAreaView>
@@ -101,8 +103,8 @@ export default function ZonePicker({
 }
 
 const styles = StyleSheet.create({
-  ecran: { flex: 1, backgroundColor: "#fff" },
+  ecran: { flex: 1, backgroundColor: C.fond },
   carte: { flex: 1 },
   bas: { gap: 8, padding: 16 },
-  texte: { textAlign: "center", color: "#111" },
+  texte: { textAlign: "center", color: C.encre },
 });

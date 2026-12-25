@@ -1,18 +1,20 @@
 import Bouton from "@/components/bouton";
 import Fond from "@/components/fond";
 import { C, F } from "@/constants/design";
+import ZonePicker from "@/components/zone-picker";
 import { enregistrerParametres, lireParametres } from "@/lib/game";
+import type { Position } from "@/lib/suivi";
 import { router, useLocalSearchParams } from "expo-router";
 import { type ReactNode, useEffect, useState } from "react";
 import {
-  Alert,
-  KeyboardAvoidingView,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
+    Alert,
+    KeyboardAvoidingView,
+    Pressable,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -22,6 +24,8 @@ const CHOIX = ["zone_mode", "caught_mode", "victory_mode"];
 export default function SettingsScreen() {
   const { gameId } = useLocalSearchParams<{ gameId: string }>();
   const [valeurs, setValeurs] = useState<Record<string, string> | null>(null);
+  const [centre, setCentre] = useState<Position | null>(null);
+  const [surCarte, setSurCarte] = useState(false);
   const [enCours, setEnCours] = useState(false);
 
   // À l'ouverture, on affiche les paramètres actuels
@@ -31,8 +35,12 @@ export default function SettingsScreen() {
         Alert.alert("Erreur", error.message);
         return;
       }
+      const { zone_lat, zone_lng, ...reste } = data;
+      if (zone_lat != null && zone_lng != null) {
+        setCentre({ latitude: zone_lat, longitude: zone_lng });
+      }
       const textes: Record<string, string> = {};
-      for (const [nom, valeur] of Object.entries(data)) {
+      for (const [nom, valeur] of Object.entries(reste)) {
         textes[nom] = String(valeur);
       }
       setValeurs(textes);
@@ -41,7 +49,11 @@ export default function SettingsScreen() {
 
   async function enregistrer() {
     if (!valeurs) return;
-    const aEnvoyer: Record<string, string | number> = {};
+    // Sans centre choisi, la zone se placera au point de lancement
+    const aEnvoyer: Record<string, string | number | null> = {
+      zone_lat: centre?.latitude ?? null,
+      zone_lng: centre?.longitude ?? null,
+    };
     for (const [nom, texte] of Object.entries(valeurs)) {
       if (CHOIX.includes(nom)) {
         aEnvoyer[nom] = texte;
@@ -64,6 +76,21 @@ export default function SettingsScreen() {
       <SafeAreaView style={styles.ecran}>
         <Text style={styles.titre}>Chargement…</Text>
       </SafeAreaView>
+    );
+  }
+
+  if (surCarte) {
+    return (
+      <ZonePicker
+        centre={centre}
+        rayon={Number(valeurs.zone_radius_m) || 500}
+        rayonFinal={Number(valeurs.zone_final_m) || 100}
+        onAnnuler={() => setSurCarte(false)}
+        onValider={(point) => {
+          setCentre(point);
+          setSurCarte(false);
+        }}
+      />
     );
   }
 
@@ -95,6 +122,15 @@ export default function SettingsScreen() {
           </Section>
 
           <Section titre="Zone">
+            <Text style={styles.info}>
+              {centre
+                ? "Centre : choisi sur la carte"
+                : "Centre : au point de lancement"}
+            </Text>
+            <Bouton
+              titre="Placer la zone sur la carte"
+              onPress={() => setSurCarte(true)}
+            />
             <Nombre
               label="Rayon de départ"
               unite="m"
@@ -249,46 +285,20 @@ const styles = StyleSheet.create({
   ecran: { flex: 1, backgroundColor: C.fond },
   flex: { flex: 1 },
   contenu: { padding: 16, gap: 16 },
-  titre: {
-    fontFamily: F.titre,
-    fontSize: 48,
-    color: C.encre,
-    textAlign: "center",
-  },
-  section: {
-    gap: 12,
-    padding: 16,
-    backgroundColor: C.panneau,
-    borderRadius: 16,
-    borderLeftWidth: 6,
-    borderColor: C.orange,
-  },
+  titre: { fontFamily: F.titre, fontSize: 48, color: C.encre, textAlign: "center" },
+  section: { gap: 12, padding: 16, backgroundColor: C.panneau, borderRadius: 16,
+    borderLeftWidth: 6, borderColor: C.orange },
   sousTitre: { fontFamily: F.titre, fontSize: 26, color: C.jaune },
   ligne: { flexDirection: "row", alignItems: "center", gap: 8 },
   label: { flex: 1, fontFamily: F.texte, fontSize: 16, color: C.encre },
-  input: {
-    width: 76,
-    backgroundColor: C.fond,
-    borderWidth: 2,
-    borderColor: C.ligne,
-    borderRadius: 10,
-    padding: 8,
-    fontFamily: F.fort,
-    fontSize: 18,
-    textAlign: "center",
-    color: C.encre,
-  },
+  input: { width: 76, backgroundColor: C.fond, borderWidth: 2, borderColor: C.ligne, borderRadius: 10,
+    padding: 8, fontFamily: F.fort, fontSize: 18, textAlign: "center", color: C.encre },
   unite: { width: 60, fontFamily: F.texte, color: C.gris },
+  info: { fontFamily: F.texte, fontSize: 16, color: C.encre },
   choix: { gap: 8 },
   boutons: { flexDirection: "row", gap: 8 },
-  bouton: {
-    flex: 1,
-    justifyContent: "center",
-    borderWidth: 2,
-    borderColor: C.ligne,
-    borderRadius: 10,
-    padding: 12,
-  },
+  bouton: { flex: 1, justifyContent: "center", borderWidth: 2, borderColor: C.ligne,
+    borderRadius: 10, padding: 12 },
   boutonActif: { backgroundColor: C.orange, borderColor: C.orange },
   texteBouton: { fontFamily: F.fort, textAlign: "center", color: C.encre },
   texteActif: { color: C.blanc },

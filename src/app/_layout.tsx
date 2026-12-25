@@ -1,3 +1,4 @@
+import "@/lib/suivi"; // en premier : prépare le suivi écran éteint
 import {
   Barlow_400Regular,
   Barlow_600SemiBold,
