@@ -1,9 +1,11 @@
-import { useConfirmerRetour } from "@/hooks/use-confirmer-retour";
-import { lancerPartie, quitterSalle } from "@/lib/game";
+import Bouton from "@/components/bouton";
+import Fond from "@/components/fond";
+import { C, E, F } from "@/constants/design";
+import { lancerPartie } from "@/lib/game";
 import { supabase } from "@/lib/supabase";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { Alert, Button, StyleSheet, Text } from "react-native";
+import { Alert, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function LobbyScreen() {
@@ -11,32 +13,27 @@ export default function LobbyScreen() {
   const [players, setPlayers] = useState<{ id: string; pseudo: string }[]>([]);
   const [hote, setHote] = useState(false);
 
-  // Recharge les joueurs et la partie. Dès qu'elle est lancée, on ouvre la carte.
   useEffect(() => {
-    let parti = false;
-
-    async function charger() {
+    async function verifier() {
       const { data: auth } = await supabase.auth.getSession();
-      const { data: joueurs } = await supabase
+      const { data } = await supabase
+        .from("games")
+        .select("host_id")
+        .eq("id", gameId)
+        .single();
+      setHote(data?.host_id === auth.session?.user.id);
+    }
+    verifier();
+  }, [gameId]);
+
+  useEffect(() => {
+    async function charger() {
+      const { data } = await supabase
         .from("players")
         .select("id, pseudo")
         .eq("game_id", gameId);
-      const { data: partie } = await supabase
-        .from("games")
-        .select("host_id, status")
-        .eq("id", gameId)
-        .single();
-      if (parti) return;
-      if (joueurs) setPlayers(joueurs);
-      if (!partie) return;
-      setHote(partie.host_id === auth.session?.user.id);
-      if (partie.status === "playing") {
-        parti = true;
-        clearInterval(secours);
-        router.replace({ pathname: "/game", params: { gameId } });
-      }
+      if (data) setPlayers(data);
     }
-
     const channel = supabase
       .channel(`lobby-${gameId}`)
       .on(
@@ -49,6 +46,27 @@ export default function LobbyScreen() {
         },
         charger,
       )
+      .subscribe(() => charger());
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [gameId]);
+
+  useEffect(() => {
+    let parti = false;
+    async function verifierStatut() {
+      const { data } = await supabase
+        .from("games")
+        .select("status")
+        .eq("id", gameId)
+        .single();
+      if (data?.status === "playing" && !parti) {
+        parti = true;
+        router.replace({ pathname: "/game", params: { gameId } });
+      }
+    }
+    const channel = supabase
+      .channel(`start-${gameId}`)
       .on(
         "postgres_changes",
         {
@@ -57,63 +75,99 @@ export default function LobbyScreen() {
           table: "games",
           filter: `id=eq.${gameId}`,
         },
-        charger,
+        verifierStatut,
       )
-      .subscribe(() => charger());
-    // Au cas où le direct serait coupé : une vérification toutes les 5 secondes
-    const secours = setInterval(charger, 5000);
-
+      .subscribe(() => verifierStatut());
     return () => {
-      parti = true;
-      clearInterval(secours);
       supabase.removeChannel(channel);
     };
   }, [gameId]);
 
-  // La touche retour demande confirmation, puis retire le joueur de la partie
-  useConfirmerRetour(true, "Tu ne seras plus dans cette partie.", async () => {
-    const erreur = await quitterSalle(gameId);
-    if (erreur) return Alert.alert("Erreur", erreur.message);
-    router.dismissTo("/");
-  });
-
   async function lancer() {
     const erreur = await lancerPartie(gameId);
-    if (erreur) return Alert.alert("Erreur", erreur.message);
+    if (erreur) Alert.alert("Erreur", erreur.message);
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <Text style={styles.code}>{code}</Text>
-      {players.map((p) => (
-        <Text key={p.id} style={styles.player}>
-          {p.pseudo}
-        </Text>
-      ))}
-      {hote && (
-        <Button
-          title="Paramètres"
+    <SafeAreaView style={s.page}>
+      <Fond />
+      <View style={s.ticket}>
+        <Text style={s.legende}>Code de la partie</Text>
+        <Text style={s.code}>{code}</Text>
+        <Text
+          style={s.partager}
           onPress={() =>
-            router.push({ pathname: "/settings", params: { gameId } })
+            Share.share({ message: `Rejoins ma chasse : ${code}` })
           }
-        />
+        >
+          Partager le code
+        </Text>
+      </View>
+      <Text style={s.titre}>
+        {players.length} joueur{players.length > 1 ? "s" : ""}
+      </Text>
+      <ScrollView contentContainerStyle={s.liste}>
+        {players.map((p) => (
+          <View key={p.id} style={s.joueur}>
+            <View style={s.fanion} />
+            <Text style={s.pseudo}>{p.pseudo}</Text>
+          </View>
+        ))}
+      </ScrollView>
+      {hote ? (
+        <>
+          <Bouton
+            titre="Paramètres"
+            secondaire
+            onPress={() =>
+              router.push({ pathname: "/settings", params: { gameId } })
+            }
+          />
+          <Bouton titre="Lancer la partie" onPress={lancer} />
+        </>
+      ) : (
+        <Text style={s.attente}>En attente du créateur…</Text>
       )}
-      {hote && <Button title="Lancer la partie" onPress={lancer} />}
-      <Button
-        title="Voir la carte"
-        onPress={() => router.push({ pathname: "/game", params: { gameId } })}
-      />
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, padding: 24, gap: 12, backgroundColor: "#fff" },
-  code: {
-    fontSize: 40,
-    fontWeight: "bold",
-    textAlign: "center",
-    color: "#111",
+const s = StyleSheet.create({
+  page: { flex: 1, padding: E.l, gap: E.m, backgroundColor: C.fond },
+  ticket: {
+    backgroundColor: C.blanc,
+    borderRadius: 18,
+    borderTopWidth: 14,
+    borderColor: C.orange,
+    padding: E.m,
+    alignItems: "center",
   },
-  player: { fontSize: 20, color: "#111" },
+  legende: { fontFamily: F.fort, color: C.ligne },
+  code: { fontFamily: F.titre, fontSize: 68, letterSpacing: 8, color: C.fond },
+  partager: { fontFamily: F.fort, fontSize: 16, color: C.orange, padding: E.s },
+  titre: { fontFamily: F.titre, fontSize: 30, color: C.encre },
+  liste: { gap: E.s },
+  joueur: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: E.m,
+    padding: E.m,
+    backgroundColor: C.panneau,
+    borderRadius: 12,
+  },
+  fanion: {
+    width: 0,
+    height: 0,
+    borderTopWidth: 20,
+    borderRightWidth: 20,
+    borderTopColor: C.orange,
+    borderRightColor: C.blanc,
+  },
+  pseudo: { fontFamily: F.fort, fontSize: 20, color: C.encre },
+  attente: {
+    fontFamily: F.fort,
+    fontSize: 18,
+    textAlign: "center",
+    color: C.jaune,
+  },
 });

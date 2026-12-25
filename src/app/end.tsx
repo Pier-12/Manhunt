@@ -1,15 +1,18 @@
+import Bouton from "@/components/bouton";
+import Fond from "@/components/fond";
+import { C, E, F } from "@/constants/design";
 import { supabase } from "@/lib/supabase";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { Button, ScrollView, StyleSheet, Text } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 type Joueur = {
   id: string;
   pseudo: string;
   role: string;
-  is_caught: boolean;
   was_caught: boolean;
+  has_won: boolean | null;
 };
 
 export default function EndScreen() {
@@ -26,48 +29,68 @@ export default function EndScreen() {
       .then(({ data }) => setGagnant(data?.winner ?? ""));
     supabase
       .from("players")
-      .select("id, pseudo, role, is_caught, was_caught")
+      .select("id, pseudo, role, was_caught, has_won")
       .eq("game_id", gameId)
+      .order("has_won", { ascending: false, nullsFirst: false })
       .then(({ data }) => setJoueurs(data ?? []));
   }, [gameId]);
 
-  function aGagne(j: Joueur) {
-    return j.role === gagnant && !(j.role === "runner" && j.is_caught);
-  }
-
   return (
-    <SafeAreaView style={styles.page}>
-      <Text style={styles.titre}>
+    <SafeAreaView style={s.page}>
+      <Fond />
+      <Text style={s.titre}>
         {gagnant === "hunter"
-          ? "Victoire des hunters"
+          ? "Les hunters gagnent"
           : gagnant === "runner"
-            ? "Victoire des runners"
+            ? "Les runners gagnent"
             : "Fin de partie"}
       </Text>
-      <ScrollView contentContainerStyle={styles.liste}>
+      <ScrollView contentContainerStyle={s.liste}>
         {joueurs.map((j) => (
-          <Text key={j.id} style={styles.joueur}>
-            {aGagne(j) ? "🏆" : "❌"} {j.pseudo} ({j.role})
-            {j.was_caught ? " : pris" : ""}
-          </Text>
+          <View key={j.id} style={[s.ligne, j.has_won && s.gagnant]}>
+            <View style={s.identite}>
+              <Text style={s.pseudo}>{j.pseudo}</Text>
+              <Text style={s.detail}>
+                {j.role}
+                {j.was_caught ? ", attrapé" : ""}
+              </Text>
+            </View>
+            <Text style={[s.verdict, { color: j.has_won ? C.jaune : C.gris }]}>
+              {j.has_won ? "GAGNÉ" : "PERDU"}
+            </Text>
+          </View>
         ))}
       </ScrollView>
-      <Button
-        title="Retour à l'accueil"
+      <Bouton
+        titre="Retour à l'accueil"
         onPress={() => router.dismissTo("/")}
       />
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  page: { flex: 1, padding: 24, gap: 16, backgroundColor: "#fff" },
+const s = StyleSheet.create({
+  page: { flex: 1, padding: E.l, gap: E.l, backgroundColor: C.fond },
   titre: {
-    fontSize: 30,
-    fontWeight: "bold",
+    fontFamily: F.titre,
+    fontSize: 56,
+    lineHeight: 60,
+    color: C.encre,
     textAlign: "center",
-    color: "#111",
   },
-  liste: { gap: 12 },
-  joueur: { fontSize: 20, color: "#111" },
+  liste: { gap: E.s },
+  ligne: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: E.m,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: C.panneau,
+    backgroundColor: C.panneau,
+  },
+  gagnant: { borderColor: C.jaune },
+  identite: { flex: 1 },
+  pseudo: { fontFamily: F.fort, fontSize: 20, color: C.encre },
+  detail: { fontFamily: F.texte, color: C.gris },
+  verdict: { fontFamily: F.titre, fontSize: 26 },
 });
