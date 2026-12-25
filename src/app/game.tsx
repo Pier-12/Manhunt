@@ -1,3 +1,4 @@
+import { C, E, F } from "@/constants/design";
 import Alertes from "@/components/alerts";
 import CatchPanel from "@/components/catch-panel";
 import { useConfirmerRetour } from "@/hooks/use-confirmer-retour";
@@ -10,6 +11,15 @@ import { useEffect, useRef } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import MapView, { Circle, Marker } from "react-native-maps";
 import { SafeAreaView } from "react-native-safe-area-context";
+
+const NUIT = [
+  { elementType: "geometry", stylers: [{ color: "#143529" }] },
+  { elementType: "labels.text.fill", stylers: [{ color: "#8FB3A0" }] },
+  { elementType: "labels.text.stroke", stylers: [{ color: "#0C241D" }] },
+  { featureType: "road", elementType: "geometry", stylers: [{ color: "#2F5C48" }] },
+  { featureType: "water", elementType: "geometry", stylers: [{ color: "#0A2F3F" }] },
+  { featureType: "poi", elementType: "labels", stylers: [{ visibility: "off" }] },
+];
 
 export default function GameScreen() {
   const { gameId } = useLocalSearchParams<{ gameId: string }>();
@@ -56,22 +66,24 @@ export default function GameScreen() {
       <MapView
         ref={carte}
         style={styles.map}
+        customMapStyle={NUIT}
         showsUserLocation={position !== null}
       >
         {zone && (
           <Circle
             center={zone}
             radius={zone.rayon}
-            strokeColor="#2563eb"
-            fillColor="rgba(37,99,235,0.1)"
+            strokeWidth={4}
+            strokeColor={C.orange}
+            fillColor="rgba(255,91,20,0.08)"
           />
         )}
         {etat?.extraction && (
           <Circle
             center={etat.extraction}
             radius={etat.extraction.rayon}
-            strokeColor="#f59e0b"
-            fillColor="rgba(245,158,11,0.3)"
+            strokeColor={C.jaune}
+            fillColor="rgba(255,210,63,0.35)"
           />
         )}
         {etat?.joueurs
@@ -81,8 +93,8 @@ export default function GameScreen() {
               key={"flou-" + j.id}
               center={j}
               radius={j.precision}
-              strokeColor="#16a34a"
-              fillColor="rgba(22,163,74,0.2)"
+              strokeColor={C.jaune}
+              fillColor="rgba(255,210,63,0.2)"
             />
           ))}
         {etat?.joueurs
@@ -92,7 +104,7 @@ export default function GameScreen() {
               key={j.id}
               coordinate={j}
               title={j.pseudo}
-              pinColor={j.role === "hunter" ? "red" : "green"}
+              pinColor={j.role === "hunter" ? "orange" : "yellow"}
             />
           ))}
       </MapView>
@@ -105,10 +117,12 @@ export default function GameScreen() {
             horsZone={etat.role === "runner" && horsZone}
           />
         )}
-        <Text style={styles.texte}>
-          Rôle : {etat?.role ?? "--"} | Temps :{" "}
-          {etat ? formatTemps(tempsRestant) : "--:--"}
-        </Text>
+        <View style={styles.entete}>
+          <Text style={[styles.role, { backgroundColor: etat?.role === "hunter" ? C.orange : C.jaune }]}>
+            {etat?.role ? etat.role.toUpperCase() : "..."}
+          </Text>
+          <Text style={styles.temps}>{etat ? formatTemps(tempsRestant) : "--:--"}</Text>
+        </View>
         {prochaineRevelation !== null && (
           <Text style={styles.texte}>
             Révélation dans {formatTemps(prochaineRevelation)}
@@ -124,8 +138,13 @@ export default function GameScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
+  container: { flex: 1, backgroundColor: C.fond },
   map: { flex: 1 },
-  bandeau: { backgroundColor: "#fff" },
-  texte: { paddingTop: 8, textAlign: "center", color: "#111" },
+  bandeau: { backgroundColor: C.fond, borderTopWidth: 4, borderColor: C.orange,
+    paddingHorizontal: E.m, paddingTop: E.s, gap: E.s },
+  entete: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  role: { fontFamily: F.titre, fontSize: 24, color: C.fond, paddingHorizontal: E.m,
+    paddingVertical: 4, borderRadius: 8 },
+  temps: { fontFamily: F.titre, fontSize: 48, color: C.encre },
+  texte: { fontFamily: F.fort, textAlign: "center", color: C.gris },
 });

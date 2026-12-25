@@ -1,7 +1,9 @@
+import Bouton from "@/components/bouton";
+import { C } from "@/constants/design";
 import { supabase } from "@/lib/supabase";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, Modal, StyleSheet, Text, View } from "react-native";
+import { Alert, Modal, StyleSheet, Text, View } from "react-native";
 import QRCode from "react-native-qrcode-svg";
 
 type Joueur = {
@@ -95,12 +97,20 @@ export default function CatchPanel({ gameId }: { gameId: string }) {
       )}
       {!moi.is_caught && moi.role === "runner" && (
         <>
-          {code !== "" && <QRCode value={code} size={140} />}
-          <Button title="Je suis pris" onPress={confirmer} />
+          {code !== "" && (
+            <View style={styles.qr}>
+              <QRCode value={code} size={120} />
+            </View>
+          )}
+          <View style={styles.large}>
+            <Bouton titre="Je suis pris" onPress={confirmer} />
+          </View>
         </>
       )}
       {moi.role === "hunter" && (
-        <Button title="Scanner un runner" onPress={ouvrirCamera} />
+        <View style={styles.large}>
+          <Bouton titre="Scanner un runner" onPress={ouvrirCamera} />
+        </View>
       )}
       {!moi.role && <Text style={styles.texte}>Rôle pas encore attribué</Text>}
 
@@ -110,13 +120,18 @@ export default function CatchPanel({ gameId }: { gameId: string }) {
           onBarcodeScanned={lire}
           barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
         />
-        <Button title="Fermer" onPress={() => setScan(false)} />
+        <View style={styles.fermer}>
+          <Bouton titre="Fermer" onPress={() => setScan(false)} />
+        </View>
       </Modal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  panneau: { alignItems: "center", gap: 12, padding: 12 },
-  texte: { color: "#111" },
+  panneau: { alignItems: "center", gap: 8, paddingBottom: 8 },
+  large: { alignSelf: "stretch" },
+  qr: { backgroundColor: C.blanc, padding: 10, borderRadius: 10 },
+  texte: { color: C.encre },
+  fermer: { backgroundColor: C.fond, padding: 16 },
 });

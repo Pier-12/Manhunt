@@ -1,8 +1,12 @@
+import Balise from "@/components/balise";
+import Bouton from "@/components/bouton";
+import Fond from "@/components/fond";
+import { C, E, F } from "@/constants/design";
 import { partieAReprendre, vientDeDemarrer } from "@/lib/game";
 import { supabase } from "@/lib/supabase";
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { Alert, Button, StyleSheet, Text, TextInput } from "react-native";
+import { Alert, StyleSheet, Text, TextInput, View, KeyboardAvoidingView } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 type Partie = { id: string; code: string; status: string };
@@ -65,58 +69,38 @@ export default function HomeScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <Text style={styles.title}>Manhunt</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="Ton pseudo"
-        placeholderTextColor="#888"
-        value={pseudo}
-        onChangeText={setPseudo}
-        maxLength={16}
-      />
-      <Button title="Créer une partie" disabled={pseudoVide} onPress={creer} />
-      <Button
-        title="Rejoindre une partie"
-        disabled={pseudoVide}
-        onPress={() =>
-          router.push({ pathname: "/join", params: { pseudo: pseudo.trim() } })
-        }
-      />
-      {reprise && (
-        <Button
-          title={`Reprendre la partie ${reprise.code}`}
-          color="#15803d"
-          onPress={() => ouvrir(reprise)}
-        />
-      )}
-      {horsLigne && (
-        <Text style={styles.info}>Pas de connexion, nouvel essai…</Text>
-      )}
+    <SafeAreaView style={styles.page}>
+      <Fond />
+      <KeyboardAvoidingView behavior="padding" style={styles.contenu}>
+        <View style={styles.hero}>
+          <Balise />
+          <Text style={styles.titre}>MANHUNT</Text>
+          <Text style={styles.slogan}>Cache-toi. Ils arrivent.</Text>
+        </View>
+        <View style={styles.actions}>
+          <TextInput style={styles.champ} placeholder="Ton pseudo" placeholderTextColor={C.gris}
+            value={pseudo} onChangeText={setPseudo} maxLength={16} />
+          {reprise && (
+            <Bouton titre={`Reprendre la partie ${reprise.code}`} onPress={() => ouvrir(reprise)} />
+          )}
+          <Bouton titre="Créer une partie" disabled={pseudoVide} onPress={creer} />
+          <Bouton titre="Rejoindre une partie" secondaire disabled={pseudoVide}
+            onPress={() => router.push({ pathname: "/join", params: { pseudo: pseudo.trim() } })} />
+          {horsLigne && <Text style={styles.info}>Pas de connexion, nouvel essai…</Text>}
+        </View>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: "center",
-    padding: 24,
-    gap: 16,
-    backgroundColor: "#fff",
-  },
-  title: {
-    fontSize: 36,
-    fontWeight: "bold",
-    textAlign: "center",
-    color: "#111",
-  },
-  info: { textAlign: "center", color: "#c00" },
-  input: {
-    borderWidth: 1,
-    borderColor: "#ccc",
-    borderRadius: 8,
-    padding: 12,
-    color: "#111",
-  },
+  page: { flex: 1, backgroundColor: C.fond },
+  contenu: { flex: 1, padding: E.l },
+  hero: { flex: 1, alignItems: "center", justifyContent: "center" },
+  titre: { fontFamily: F.titre, fontSize: 88, letterSpacing: 3, color: C.encre },
+  slogan: { fontFamily: F.fort, fontSize: 18, color: C.jaune },
+  actions: { gap: E.m },
+  champ: { fontFamily: F.fort, fontSize: 20, color: C.encre, backgroundColor: C.panneau,
+    borderWidth: 2, borderColor: C.ligne, borderRadius: 14, padding: E.m, textAlign: "center" },
+  info: { fontFamily: F.fort, textAlign: "center", color: C.jaune },
 });

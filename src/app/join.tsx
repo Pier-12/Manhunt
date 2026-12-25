@@ -1,7 +1,16 @@
+import Bouton from "@/components/bouton";
+import Fond from "@/components/fond";
+import { C, E, F } from "@/constants/design";
 import { supabase } from "@/lib/supabase";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Alert, Button, StyleSheet, Text, TextInput } from "react-native";
+import {
+  Alert,
+  KeyboardAvoidingView,
+  StyleSheet,
+  Text,
+  TextInput,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function JoinScreen() {
@@ -25,41 +34,48 @@ export default function JoinScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <Text style={styles.title}>Rejoindre</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="Code de la partie"
-        placeholderTextColor="#888"
-        value={code}
-        onChangeText={setCode}
-        autoCapitalize="characters"
-        maxLength={6}
-      />
-      <Button title="Valider" disabled={code.length < 6} onPress={rejoindre} />
+    <SafeAreaView style={s.page}>
+      <Fond />
+      <KeyboardAvoidingView behavior="padding" style={s.contenu}>
+        <Text style={s.titre}>Rejoins la chasse</Text>
+        <TextInput
+          style={s.champ}
+          placeholder="CODE"
+          placeholderTextColor={C.ligne}
+          value={code}
+          onChangeText={setCode}
+          autoCapitalize="characters"
+          maxLength={6}
+        />
+        <Bouton
+          titre="Valider"
+          disabled={code.length < 6}
+          onPress={rejoindre}
+        />
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    justifyContent: "center",
-    padding: 24,
-    gap: 16,
-    backgroundColor: "#fff",
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: "bold",
+const s = StyleSheet.create({
+  page: { flex: 1, backgroundColor: C.fond },
+  contenu: { flex: 1, justifyContent: "center", padding: E.l, gap: E.l },
+  titre: {
+    fontFamily: F.titre,
+    fontSize: 48,
+    color: C.encre,
     textAlign: "center",
-    color: "#111",
   },
-  input: {
-    borderWidth: 1,
-    borderColor: "#ccc",
-    borderRadius: 8,
-    padding: 12,
-    color: "#111",
+  champ: {
+    fontFamily: F.titre,
+    fontSize: 52,
+    letterSpacing: 10,
+    textAlign: "center",
+    color: C.fond,
+    backgroundColor: C.blanc,
+    borderRadius: 18,
+    borderTopWidth: 14,
+    borderColor: C.orange,
+    padding: E.m,
   },
 });

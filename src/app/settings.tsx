@@ -1,3 +1,6 @@
+import Bouton from "@/components/bouton";
+import Fond from "@/components/fond";
+import { C, F } from "@/constants/design";
 import ZonePicker from "@/components/zone-picker";
 import { enregistrerParametres, lireParametres } from "@/lib/game";
 import type { Position } from "@/lib/suivi";
@@ -5,7 +8,6 @@ import { router, useLocalSearchParams } from "expo-router";
 import { type ReactNode, useEffect, useState } from "react";
 import {
     Alert,
-    Button,
     KeyboardAvoidingView,
     Pressable,
     ScrollView,
@@ -101,6 +103,7 @@ export default function SettingsScreen() {
 
   return (
     <SafeAreaView style={styles.ecran}>
+      <Fond />
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
         <ScrollView
           contentContainerStyle={styles.contenu}
@@ -124,8 +127,8 @@ export default function SettingsScreen() {
                 ? "Centre : choisi sur la carte"
                 : "Centre : au point de lancement"}
             </Text>
-            <Button
-              title="Placer la zone sur la carte"
+            <Bouton
+              titre="Placer la zone sur la carte"
               onPress={() => setSurCarte(true)}
             />
             <Nombre
@@ -202,8 +205,8 @@ export default function SettingsScreen() {
             )}
           </Section>
 
-          <Button
-            title={enCours ? "Enregistrement…" : "Enregistrer"}
+          <Bouton
+            titre={enCours ? "Enregistrement…" : "Enregistrer"}
             disabled={enCours}
             onPress={enregistrer}
           />
@@ -279,42 +282,24 @@ function Choix({
 }
 
 const styles = StyleSheet.create({
-  ecran: { flex: 1, backgroundColor: "#fff" },
+  ecran: { flex: 1, backgroundColor: C.fond },
   flex: { flex: 1 },
-  contenu: { padding: 24, gap: 24 },
-  titre: {
-    fontSize: 28,
-    fontWeight: "bold",
-    textAlign: "center",
-    color: "#111",
-  },
-  section: { gap: 12 },
-  sousTitre: { fontSize: 18, fontWeight: "bold", color: "#111" },
+  contenu: { padding: 16, gap: 16 },
+  titre: { fontFamily: F.titre, fontSize: 48, color: C.encre, textAlign: "center" },
+  section: { gap: 12, padding: 16, backgroundColor: C.panneau, borderRadius: 16,
+    borderLeftWidth: 6, borderColor: C.orange },
+  sousTitre: { fontFamily: F.titre, fontSize: 26, color: C.jaune },
   ligne: { flexDirection: "row", alignItems: "center", gap: 8 },
-  label: { flex: 1, fontSize: 16, color: "#111" },
-  input: {
-    width: 76,
-    borderWidth: 1,
-    borderColor: "#ccc",
-    borderRadius: 8,
-    padding: 10,
-    fontSize: 16,
-    textAlign: "center",
-    color: "#111",
-  },
-  unite: { width: 76, color: "#666" },
-  info: { fontSize: 16, color: "#111" },
+  label: { flex: 1, fontFamily: F.texte, fontSize: 16, color: C.encre },
+  input: { width: 76, backgroundColor: C.fond, borderWidth: 2, borderColor: C.ligne, borderRadius: 10,
+    padding: 8, fontFamily: F.fort, fontSize: 18, textAlign: "center", color: C.encre },
+  unite: { width: 60, fontFamily: F.texte, color: C.gris },
+  info: { fontFamily: F.texte, fontSize: 16, color: C.encre },
   choix: { gap: 8 },
   boutons: { flexDirection: "row", gap: 8 },
-  bouton: {
-    flex: 1,
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: "#ccc",
-    borderRadius: 8,
-    padding: 12,
-  },
-  boutonActif: { backgroundColor: "#111", borderColor: "#111" },
-  texteBouton: { textAlign: "center", color: "#111" },
-  texteActif: { color: "#fff", fontWeight: "bold" },
+  bouton: { flex: 1, justifyContent: "center", borderWidth: 2, borderColor: C.ligne,
+    borderRadius: 10, padding: 12 },
+  boutonActif: { backgroundColor: C.orange, borderColor: C.orange },
+  texteBouton: { fontFamily: F.fort, textAlign: "center", color: C.encre },
+  texteActif: { color: C.blanc },
 });

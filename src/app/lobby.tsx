@@ -1,9 +1,12 @@
+import Bouton from "@/components/bouton";
+import Fond from "@/components/fond";
+import { C, E, F } from "@/constants/design";
 import { useConfirmerRetour } from "@/hooks/use-confirmer-retour";
 import { lancerPartie, quitterSalle } from "@/lib/game";
 import { supabase } from "@/lib/supabase";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { Alert, Button, StyleSheet, Text } from "react-native";
+import { Alert, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function LobbyScreen() {
@@ -83,37 +86,50 @@ export default function LobbyScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <Text style={styles.code}>{code}</Text>
-      {players.map((p) => (
-        <Text key={p.id} style={styles.player}>
-          {p.pseudo}
+    <SafeAreaView style={styles.page}>
+      <Fond />
+      <View style={styles.ticket}>
+        <Text style={styles.legende}>Code de la partie</Text>
+        <Text style={styles.code}>{code}</Text>
+        <Text style={styles.partager} onPress={() => Share.share({ message: `Rejoins ma chasse : ${code}` })}>
+          Partager le code
         </Text>
-      ))}
-      {hote && (
-        <Button
-          title="Paramètres"
-          onPress={() =>
-            router.push({ pathname: "/settings", params: { gameId } })
-          }
-        />
+      </View>
+      <Text style={styles.titre}>{players.length} joueur{players.length > 1 ? "s" : ""}</Text>
+      <ScrollView contentContainerStyle={styles.liste}>
+        {players.map((p) => (
+          <View key={p.id} style={styles.joueur}>
+            <View style={styles.fanion} />
+            <Text style={styles.pseudo}>{p.pseudo}</Text>
+          </View>
+        ))}
+      </ScrollView>
+      {hote ? (
+        <>
+          <Bouton titre="Paramètres" secondaire
+            onPress={() => router.push({ pathname: "/settings", params: { gameId } })} />
+          <Bouton titre="Lancer la partie" onPress={lancer} />
+        </>
+      ) : (
+        <Text style={styles.attente}>En attente du créateur…</Text>
       )}
-      {hote && <Button title="Lancer la partie" onPress={lancer} />}
-      <Button
-        title="Voir la carte"
-        onPress={() => router.push({ pathname: "/game", params: { gameId } })}
-      />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 24, gap: 12, backgroundColor: "#fff" },
-  code: {
-    fontSize: 40,
-    fontWeight: "bold",
-    textAlign: "center",
-    color: "#111",
-  },
-  player: { fontSize: 20, color: "#111" },
+  page: { flex: 1, padding: E.l, gap: E.m, backgroundColor: C.fond },
+  ticket: { backgroundColor: C.blanc, borderRadius: 18, borderTopWidth: 14, borderColor: C.orange,
+    padding: E.m, alignItems: "center" },
+  legende: { fontFamily: F.fort, color: C.ligne },
+  code: { fontFamily: F.titre, fontSize: 68, letterSpacing: 8, color: C.fond },
+  partager: { fontFamily: F.fort, fontSize: 16, color: C.orange, padding: E.s },
+  titre: { fontFamily: F.titre, fontSize: 30, color: C.encre },
+  liste: { gap: E.s },
+  joueur: { flexDirection: "row", alignItems: "center", gap: E.m, padding: E.m,
+    backgroundColor: C.panneau, borderRadius: 12 },
+  fanion: { width: 0, height: 0, borderTopWidth: 20, borderRightWidth: 20,
+    borderTopColor: C.orange, borderRightColor: C.blanc },
+  pseudo: { fontFamily: F.fort, fontSize: 20, color: C.encre },
+  attente: { fontFamily: F.fort, fontSize: 18, textAlign: "center", color: C.jaune },
 });
