@@ -1,24 +1,38 @@
-import { C, E, F } from "@/constants/design";
 import Alertes from "@/components/alerts";
+import AvatarMarker, { type Look } from "@/components/avatar-marker";
 import CatchPanel from "@/components/catch-panel";
+import { C, E, F } from "@/constants/design";
 import { useConfirmerRetour } from "@/hooks/use-confirmer-retour";
 import { useGame } from "@/hooks/use-game";
 import { useLocation } from "@/hooks/use-location";
 import { formatTemps } from "@/lib/game";
 import { quitterSuivi } from "@/lib/suivi";
+import { supabase } from "@/lib/supabase";
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import MapView, { Circle, Marker } from "react-native-maps";
+import MapView, { Circle } from "react-native-maps";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 const NUIT = [
   { elementType: "geometry", stylers: [{ color: "#143529" }] },
   { elementType: "labels.text.fill", stylers: [{ color: "#8FB3A0" }] },
   { elementType: "labels.text.stroke", stylers: [{ color: "#0C241D" }] },
-  { featureType: "road", elementType: "geometry", stylers: [{ color: "#2F5C48" }] },
-  { featureType: "water", elementType: "geometry", stylers: [{ color: "#0A2F3F" }] },
-  { featureType: "poi", elementType: "labels", stylers: [{ visibility: "off" }] },
+  {
+    featureType: "road",
+    elementType: "geometry",
+    stylers: [{ color: "#2F5C48" }],
+  },
+  {
+    featureType: "water",
+    elementType: "geometry",
+    stylers: [{ color: "#0A2F3F" }],
+  },
+  {
+    featureType: "poi",
+    elementType: "labels",
+    stylers: [{ visibility: "off" }],
+  },
 ];
 
 export default function GameScreen() {
@@ -33,8 +47,22 @@ export default function GameScreen() {
     zone,
     horsZone,
   } = useGame(gameId, position);
+  const [looks, setLooks] = useState<Look[]>([]);
+  const [monId, setMonId] = useState("");
   const carte = useRef<MapView>(null);
   const centree = useRef(false);
+  const moi = looks.find((l) => l.user_id === monId);
+
+  useEffect(() => {
+    supabase.auth
+      .getSession()
+      .then(({ data }) => setMonId(data.session?.user.id ?? ""));
+    supabase
+      .from("players")
+      .select("id, user_id, avatar, couleur, photo")
+      .eq("game_id", gameId)
+      .then(({ data }) => setLooks(data ?? []));
+  }, [gameId]);
 
   useEffect(() => {
     if (!position || centree.current || !carte.current) return;
@@ -67,7 +95,7 @@ export default function GameScreen() {
         ref={carte}
         style={styles.map}
         customMapStyle={NUIT}
-        showsUserLocation={position !== null}
+        showsUserLocation={position !== null && !moi}
       >
         {zone && (
           <Circle
@@ -100,13 +128,22 @@ export default function GameScreen() {
         {etat?.joueurs
           .filter((j) => j.latitude != null && !j.precision)
           .map((j) => (
-            <Marker
+            <AvatarMarker
               key={j.id}
-              coordinate={j}
-              title={j.pseudo}
-              pinColor={j.role === "hunter" ? "orange" : "yellow"}
+              look={looks.find((l) => l.id === j.id)}
+              pseudo={j.pseudo}
+              latitude={j.latitude}
+              longitude={j.longitude}
             />
           ))}
+        {position && moi && (
+          <AvatarMarker
+            look={moi}
+            pseudo="Moi"
+            latitude={position.latitude}
+            longitude={position.longitude}
+          />
+        )}
       </MapView>
       <SafeAreaView style={styles.bandeau} edges={["bottom"]}>
         {etat?.status === "playing" && (
@@ -118,10 +155,17 @@ export default function GameScreen() {
           />
         )}
         <View style={styles.entete}>
-          <Text style={[styles.role, { backgroundColor: etat?.role === "hunter" ? C.orange : C.jaune }]}>
+          <Text
+            style={[
+              styles.role,
+              { backgroundColor: etat?.role === "hunter" ? C.orange : C.jaune },
+            ]}
+          >
             {etat?.role ? etat.role.toUpperCase() : "..."}
           </Text>
-          <Text style={styles.temps}>{etat ? formatTemps(tempsRestant) : "--:--"}</Text>
+          <Text style={styles.temps}>
+            {etat ? formatTemps(tempsRestant) : "--:--"}
+          </Text>
         </View>
         {prochaineRevelation !== null && (
           <Text style={styles.texte}>
@@ -140,11 +184,27 @@ export default function GameScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: C.fond },
   map: { flex: 1 },
-  bandeau: { backgroundColor: C.fond, borderTopWidth: 4, borderColor: C.orange,
-    paddingHorizontal: E.m, paddingTop: E.s, gap: E.s },
-  entete: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  role: { fontFamily: F.titre, fontSize: 24, color: C.fond, paddingHorizontal: E.m,
-    paddingVertical: 4, borderRadius: 8 },
+  bandeau: {
+    backgroundColor: C.fond,
+    borderTopWidth: 4,
+    borderColor: C.orange,
+    paddingHorizontal: E.m,
+    paddingTop: E.s,
+    gap: E.s,
+  },
+  entete: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  role: {
+    fontFamily: F.titre,
+    fontSize: 24,
+    color: C.fond,
+    paddingHorizontal: E.m,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
   temps: { fontFamily: F.titre, fontSize: 48, color: C.encre },
   texte: { fontFamily: F.fort, textAlign: "center", color: C.gris },
 });
