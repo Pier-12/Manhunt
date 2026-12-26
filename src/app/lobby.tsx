@@ -1,3 +1,4 @@
+import AvatarPicker from "@/components/avatar-picker";
 import Bouton from "@/components/bouton";
 import Fond from "@/components/fond";
 import { C, E, F } from "@/constants/design";
@@ -6,12 +7,28 @@ import { lancerPartie, quitterSalle } from "@/lib/game";
 import { supabase } from "@/lib/supabase";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
-import { Alert, ScrollView, Share, StyleSheet, Text, View } from "react-native";
+import {
+  Alert,
+  Image,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+
+type Joueur = {
+  id: string;
+  pseudo: string;
+  avatar: string;
+  couleur: string;
+  photo: string | null;
+};
 
 export default function LobbyScreen() {
   const { gameId, code } = useLocalSearchParams();
-  const [players, setPlayers] = useState<{ id: string; pseudo: string }[]>([]);
+  const [players, setPlayers] = useState<Joueur[]>([]);
   const [hote, setHote] = useState(false);
 
   // Recharge les joueurs et la partie. Dès qu'elle est lancée, on ouvre la carte.
@@ -22,7 +39,7 @@ export default function LobbyScreen() {
       const { data: auth } = await supabase.auth.getSession();
       const { data: joueurs } = await supabase
         .from("players")
-        .select("id, pseudo")
+        .select("id, pseudo, avatar, couleur, photo")
         .eq("game_id", gameId);
       const { data: partie } = await supabase
         .from("games")
@@ -91,23 +108,45 @@ export default function LobbyScreen() {
       <View style={styles.ticket}>
         <Text style={styles.legende}>Code de la partie</Text>
         <Text style={styles.code}>{code}</Text>
-        <Text style={styles.partager} onPress={() => Share.share({ message: `Rejoins ma chasse : ${code}` })}>
+        <Text
+          style={styles.partager}
+          onPress={() =>
+            Share.share({ message: `Rejoins ma chasse : ${code}` })
+          }
+        >
           Partager le code
         </Text>
       </View>
-      <Text style={styles.titre}>{players.length} joueur{players.length > 1 ? "s" : ""}</Text>
+      <Text style={styles.titre}>
+        {players.length} joueur{players.length > 1 ? "s" : ""}
+      </Text>
       <ScrollView contentContainerStyle={styles.liste}>
         {players.map((p) => (
           <View key={p.id} style={styles.joueur}>
-            <View style={styles.fanion} />
+            {p.photo ? (
+              <Image
+                source={{ uri: p.photo }}
+                style={[styles.photo, { borderColor: p.couleur }]}
+              />
+            ) : (
+              <Text style={[styles.avatar, { backgroundColor: p.couleur }]}>
+                {p.avatar}
+              </Text>
+            )}
             <Text style={styles.pseudo}>{p.pseudo}</Text>
           </View>
         ))}
       </ScrollView>
+      <AvatarPicker gameId={String(gameId)} />
       {hote ? (
         <>
-          <Bouton titre="Paramètres" secondaire
-            onPress={() => router.push({ pathname: "/settings", params: { gameId } })} />
+          <Bouton
+            titre="Paramètres"
+            secondaire
+            onPress={() =>
+              router.push({ pathname: "/settings", params: { gameId } })
+            }
+          />
           <Bouton titre="Lancer la partie" onPress={lancer} />
         </>
       ) : (
@@ -119,17 +158,34 @@ export default function LobbyScreen() {
 
 const styles = StyleSheet.create({
   page: { flex: 1, padding: E.l, gap: E.m, backgroundColor: C.fond },
-  ticket: { backgroundColor: C.blanc, borderRadius: 18, borderTopWidth: 14, borderColor: C.orange,
-    padding: E.m, alignItems: "center" },
+  ticket: {
+    backgroundColor: C.blanc,
+    borderRadius: 18,
+    borderTopWidth: 14,
+    borderColor: C.orange,
+    padding: E.m,
+    alignItems: "center",
+  },
   legende: { fontFamily: F.fort, color: C.ligne },
   code: { fontFamily: F.titre, fontSize: 68, letterSpacing: 8, color: C.fond },
   partager: { fontFamily: F.fort, fontSize: 16, color: C.orange, padding: E.s },
   titre: { fontFamily: F.titre, fontSize: 30, color: C.encre },
   liste: { gap: E.s },
-  joueur: { flexDirection: "row", alignItems: "center", gap: E.m, padding: E.m,
-    backgroundColor: C.panneau, borderRadius: 12 },
-  fanion: { width: 0, height: 0, borderTopWidth: 20, borderRightWidth: 20,
-    borderTopColor: C.orange, borderRightColor: C.blanc },
+  joueur: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: E.m,
+    padding: E.m,
+    backgroundColor: C.panneau,
+    borderRadius: 12,
+  },
+  photo: { width: 40, height: 40, borderRadius: 20, borderWidth: 3 },
+  avatar: { fontSize: 24, borderRadius: 8, padding: 4 },
   pseudo: { fontFamily: F.fort, fontSize: 20, color: C.encre },
-  attente: { fontFamily: F.fort, fontSize: 18, textAlign: "center", color: C.jaune },
+  attente: {
+    fontFamily: F.fort,
+    fontSize: 18,
+    textAlign: "center",
+    color: C.jaune,
+  },
 });
