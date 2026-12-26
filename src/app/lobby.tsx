@@ -1,5 +1,6 @@
 import AvatarPicker from "@/components/avatar-picker";
 import Bouton from "@/components/bouton";
+import Chat from "@/components/chat";
 import Fond from "@/components/fond";
 import { C, E, F } from "@/constants/design";
 import { useConfirmerRetour } from "@/hooks/use-confirmer-retour";
@@ -138,6 +139,7 @@ export default function LobbyScreen() {
         ))}
       </ScrollView>
       <AvatarPicker gameId={String(gameId)} />
+      <Chat gameId={String(gameId)} />
       {hote ? (
         <>
           <Bouton

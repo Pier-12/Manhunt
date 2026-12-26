@@ -1,6 +1,7 @@
 import Alertes from "@/components/alerts";
 import AvatarMarker, { type Look } from "@/components/avatar-marker";
 import CatchPanel from "@/components/catch-panel";
+import Chat from "@/components/chat";
 import { C, E, F } from "@/constants/design";
 import { useConfirmerRetour } from "@/hooks/use-confirmer-retour";
 import { useGame } from "@/hooks/use-game";
@@ -145,6 +146,9 @@ export default function GameScreen() {
           />
         )}
       </MapView>
+      <View style={{ position: "absolute", top: 48, left: 12 }}>
+        <Chat gameId={gameId} />
+      </View>
       <SafeAreaView style={styles.bandeau} edges={["bottom"]}>
         {etat?.status === "playing" && (
           <Alertes
