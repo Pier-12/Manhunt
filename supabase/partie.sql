@@ -115,6 +115,23 @@ begin
 end;
 $$;
 
+-- Centre du cercle flou : jamais sur le joueur, qui reste toujours dans le cercle
+create or replace function blurred_point(
+  lat double precision, lng double precision, rayon double precision,
+  out latitude double precision, out longitude double precision
+)
+language plpgsql
+volatile
+as $$
+declare
+  angle double precision := 2 * pi() * random();
+  distance double precision := rayon * (0.35 + 0.55 * random());
+begin
+  select m.latitude, m.longitude into latitude, longitude
+    from move_point(lat, lng, distance * cos(angle), distance * sin(angle)) m;
+end;
+$$;
+
 -- Trajet du centre en 6 étapes. À chaque étape, le centre avance moins que la
 -- zone ne rétrécit : la nouvelle zone reste donc toujours dans la précédente.
 create or replace function random_zone_path(rayon int, rayon_final int)
@@ -384,8 +401,11 @@ begin
       -- Révélation : une position floue, tirée au hasard autour de la vraie
       if t >= pas and t < duree and moi.role = 'runner' and p_lat is not null
           and p_lng is not null and not moi.is_caught and moi.extracted_at is null then
-        flou := z.rayon * g.reveal_blur_pct / 100.0;
-        select * into p from random_point(p_lat, p_lng, flou);
+        -- Au moins 60 m, sinon une petite zone donne presque la position exacte.
+        -- Avec un flou de 0 %, la position reste exacte.
+        flou := case when g.reveal_blur_pct = 0 then 0 else least(z.rayon,
+          greatest(60, z.rayon * g.reveal_blur_pct / 100.0)) end;
+        select * into p from blurred_point(p_lat, p_lng, flou);
         update positions
           set seen_latitude = p.latitude, seen_longitude = p.longitude,
               seen_radius_m = flou, seen_at = now(), seen_round = floor(t / pas)

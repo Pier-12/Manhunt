@@ -1,5 +1,6 @@
--- Rôles du jeu : 'hunter' (celui qui cherche) et 'runner' (celui qui se cache).
+-- Rôles et captures : 'hunter' (celui qui cherche) et 'runner' (celui qui se cache).
 -- À coller en entier dans Supabase > SQL Editor > Run. Peut être relancé sans danger.
+-- Le lancement de la partie (start_game) est maintenant seulement dans partie.sql.
 
 begin;
 
@@ -9,46 +10,29 @@ update players set role = 'runner' where role = 'hidden';
 alter table players add constraint players_role_check
   check (role in ('hunter', 'runner'));
 
--- 2. Lancer la partie : tire les hunters au hasard, les autres sont runners
-create or replace function start_game(p_game_id uuid, p_nb_hunters int default 1)
+alter table players add column if not exists extracted_at timestamptz;
+
+-- 2. Refuse une capture avant le lancement, pendant l'avance ou après la fin
+create or replace function check_capture(p_game_id uuid)
 returns void
 language plpgsql
 security definer
 set search_path to 'public'
 as $$
 declare
-  nb_joueurs int;
+  g games;
 begin
-  -- Seul un joueur de la partie peut la lancer
-  if not is_in_game(p_game_id) then
-    raise exception 'Tu n''es pas dans cette partie';
+  select * into g from games where id = p_game_id;
+  if g.status is distinct from 'playing' then
+    raise exception 'La partie n''est pas en cours';
   end if;
-
-  -- La partie passe de "en attente" à "en cours"
-  update games set status = 'playing', started_at = now()
-    where id = p_game_id and status = 'waiting';
-  if not found then
-    raise exception 'Partie déjà lancée';
+  if now() < g.started_at + g.head_start_min * interval '1 minute' then
+    raise exception 'Les runners ont encore leur avance';
   end if;
-
-  -- Il faut au moins un hunter et un runner
-  select count(*) into nb_joueurs from players where game_id = p_game_id;
-  if p_nb_hunters < 1 or p_nb_hunters >= nb_joueurs then
-    raise exception 'Il faut au moins un hunter et un runner';
-  end if;
-
-  -- Tout le monde devient runner, puis on tire les hunters au hasard
-  update players set role = 'runner' where game_id = p_game_id;
-  update players set role = 'hunter' where id in (
-    select id from players where game_id = p_game_id
-    order by random() limit p_nb_hunters
-  );
 end;
 $$;
 
-grant execute on function start_game to authenticated;
-
--- 3. Bouton « Je suis pris » : réservé aux runners
+-- 3. Bouton « Je suis pris » : réservé aux runners encore en jeu
 create or replace function be_caught(p_game_id uuid)
 returns void
 language plpgsql
@@ -56,9 +40,13 @@ security definer
 set search_path to 'public'
 as $$
 begin
+  perform check_capture(p_game_id);
   update players set is_caught = true
-    where game_id = p_game_id and user_id = auth.uid() and role = 'runner';
-  if not found then raise exception 'Tu n''es pas un runner'; end if;
+    where game_id = p_game_id and user_id = auth.uid()
+      and role = 'runner' and not is_caught and extracted_at is null;
+  if not found then
+    raise exception 'Tu n''es pas un runner en jeu';
+  end if;
 end;
 $$;
 
@@ -78,22 +66,18 @@ begin
       and user_id = auth.uid() and role = 'hunter') then
     raise exception 'Scan refusé';
   end if;
+  perform check_capture(cible.game_id);
+  if cible.extracted_at is not null then
+    raise exception 'Trop tard : ce runner est déjà sauvé';
+  end if;
   update players set is_caught = true
-    where id = cible.id and role = 'runner' and not is_caught;
+    where id = cible.id and role = 'runner' and not is_caught and extracted_at is null;
   if not found then raise exception 'Ce runner ne peut pas être pris'; end if;
   return cible.pseudo;
 end;
 $$;
 
--- 5. Prévient les téléphones en direct quand la partie démarre
-do $$
-begin
-  if not exists (select 1 from pg_publication_tables
-      where pubname = 'supabase_realtime' and schemaname = 'public'
-      and tablename = 'games') then
-    alter publication supabase_realtime add table games;
-  end if;
-end;
-$$;
+grant execute on function be_caught to authenticated;
+grant execute on function scan_player to authenticated;
 
 commit;
